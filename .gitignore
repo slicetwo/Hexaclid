@@ -1,0 +1,10 @@
+build/
+*.o
+*.elf
+*.bin
+*.wav
+*.rej
+*.orig
+# fonts are not redistributed
+*.otf
+*.ttf
