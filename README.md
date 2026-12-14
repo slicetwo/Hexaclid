@@ -1,5 +1,7 @@
 # Hexaclid
 
+![Hexaclid panel guide](docs/panel_guide.png)
+
 A six-channel Euclidean trigger and gate sequencer for Eurorack: replacement firmware and a new 12 HP front panel for a Marbles-style module (STM32F405).
 
 Hexaclid is **not affiliated with or endorsed by Mutable Instruments**. The firmware is a modified version of the open-source Marbles firmware (MIT licence, copyright Emilie Gillet and contributors), and the original copyright notices are kept in every file. Big thanks to Emilie Gillet for making such wonderful and accessible gear.
