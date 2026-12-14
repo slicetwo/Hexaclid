@@ -1,29 +1,34 @@
 # Hexaclid
 
-A six-channel Euclidean trigger and gate sequencer for Eurorack, built as replacement firmware and a new front panel for a Marbles-style module (STM32F405).
+A six-channel Euclidean trigger and gate sequencer for Eurorack: replacement firmware and a new 12 HP front panel for a Marbles-style module (STM32F405).
 
-Hexaclid is **not affiliated with or endorsed by Mutable Instruments**. The firmware is a modified version of the open-source Marbles firmware (MIT licence, Emilie Gillet), and the original copyright notices are kept in every file.
+Hexaclid is **not affiliated with or endorsed by Mutable Instruments**. The firmware is a modified version of the open-source Marbles firmware (MIT licence, copyright Emilie Gillet and contributors), and the original copyright notices are kept in every file. Big thanks to Emilie Gillet for making such wonderful and accessible gear.
 
 ## What it does
 
-- Six channels, 1 to 16 steps each, with Euclidean hits, rotation, gate length, random gate length, and gate probability per channel.
+- Six channels (ONE to SIX), 1 to 16 steps each, with Euclidean fill, rotation, gate length, random gate length and gate probability per channel.
 - Random gate length reaches up to 99 percent of the gap to the next hit, so sparse patterns can sound tied.
-- Fill CV input on every channel, with a per-channel depth setting.
-- Two clock groups (One to Three on TCLK, Four to Six on XCLK), each with its own ratio (/16 to x4), internal clock 30 to 300 BPM, tap tempo.
-- Three X clock modes: Independent, Pass (probability pass-through), Reset.
-- Output shuffle across the six outputs, with CV.
-- Hold-a-button-and-turn editing with pickup (knobs never jump) and LED feedback.
-- Settings save automatically; hold STEPS and ROTATE for 5 seconds to reset to stock values.
+- A FILL CV input for every channel (+-5 V), with a depth setting.
+- Two clocks: CLK:A drives ONE to THREE, CLK:B drives FOUR to SIX. Each has its own ratio (/16 to X4), plus an internal clock of 30 to 300 BPM with tap tempo. The CLK jack outputs the master clock.
+- Three CLK:B modes, set with the BMODE button: Independent, Passthrough (each CLK:B pulse reaches FOUR to SIX by chance, fill divided by steps) and Reset (each CLK:B pulse restarts both groups).
+- Output shuffle across the six outputs, with CV on the SHFL jack.
+- Hold a button and turn a knob to edit, with pickup (knobs never jump) and LED feedback on the TAP LED.
+- Settings save by themselves; hold STEPS and ROTATE for 5 seconds to reset to default settings.
+
+The control guide is in `docs/panel_guide.md`.
 
 ## Status
 
-Developed in small stages, each tested on a PC first, then flashed and tested on hardware. The current firmware is stage 18. See `firmware/` for how the files fit onto the upstream tree.
+Version 0.1.0. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is stage 18. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
+
+Inside the source the clock groups are still called T and X (from the original code). On the panel and in the guide they are A and B.
 
 ## Layout
 
 | Folder | What is in it |
 | --- | --- |
-| `firmware/` | Files that are added to or changed in the upstream `pichenettes/eurorack` tree (`marbles/marbles.cc`, `marbles/ui.cc`, `marbles/ui.h`, `marbles/makefile`, `marbles/euclid/`, `build_notes/`) |
+| `firmware/` | Files added to or changed in the upstream `pichenettes/eurorack` tree, with build instructions |
+| `panel/` | Front panel artwork (Barlow Condensed lettering): Gerber for JLCPCB, DXF, SVG, 1:1 PDF, preview, and the scripts that generate them |
 | `docs/` | Guides |
 
 ## Safety
@@ -36,4 +41,6 @@ Developed in small stages, each tested on a PC first, then flashed and tested on
 ## Licences
 
 - Firmware, tests, tools: MIT, see `LICENSE`.
+- Panel artwork (`panel/`) and docs: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), the same family as Mutable Instruments' hardware files.
+- Panel lettering: Barlow Condensed, SIL Open Font License 1.1, converted to outlines. The font files are not included in this repository.
 - The PCB design of the host module (a Marbles clone) is not part of this repository.
