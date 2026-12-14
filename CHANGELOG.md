@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1
+
+Panel and docs only. The firmware is unchanged (stage 18).
+
+- Renamed SHUFFLE to SHIFT on the panel (knob and CV jack), because the knob moves every pattern along the outputs and does not randomise anything.
+- Panel guide image added to the README.
+
 ## v0.1.0
 
 First public release, firmware stage 18.

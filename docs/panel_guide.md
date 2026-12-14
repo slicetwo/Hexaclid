@@ -5,7 +5,7 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
 ## Knobs
 
 - **ONE to SIX:** fill amount per channel. Their alternate functions depend on which button you are holding.
-- **SHUFFLE:** output shuffle, 0 to 5. Moves every pattern one output along ONE to SIX and back to ONE.
+- **SHIFT:** output shift, 0 to 5. Moves every pattern that many outputs along ONE to SIX and back to ONE. At 0 every pattern plays on its own jack.
 - **Tempo or ratio (centre knob):** 30 to 300 BPM (135 at the centre) with no clock in. Clock ratio, /16 to X4, when CLK:A is patched. Hold BMODE/BTIME to change the CLK:B ratio.
 
 ## Buttons (hold and turn a channel knob)
@@ -17,7 +17,7 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
 - **PROB:** chance each hit plays, 0% to 100%.
 - **BMODE/BTIME:**
   - Tap: CLK:B mode (LED green Independent, yellow Passthrough, red Reset).
-  - Hold and turn a channel knob: FILL CV depth.
+  - Hold and turn a channel knob: fill CV depth.
   - Hold and turn the Tempo/Ratio knob: CLK:B ratio.
 - **TAP:**
   - Tap tempo.
@@ -27,7 +27,7 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
 ## Inputs
 
 - **FILL (ONE to SIX):** +-5 V CV is summed with the channel's fill. +5 V adds up to the step count, -5 V takes away up to that many.
-- **SHFL:** CV added to the shuffle knob.
+- **SHIFT:** CV added to the shift knob.
 - **CLK:A:** clock A, drives outputs ONE to THREE.
 - **CLK:B:** clock B, drives FOUR to SIX (mode set by BMODE).
 

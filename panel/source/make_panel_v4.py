@@ -74,7 +74,7 @@ def bar(x1, y1, x2, y2, w=0.5):
     TICKS.append(dict(x1_mm=x1, y1_mm=y1, x2_mm=x2, y2_mm=y2, width_mm=w, cap='butt'))
     add(f'<line x1="{ORX + x1 * S:.1f}" y1="{ORY + y1 * S:.1f}" x2="{ORX + x2 * S:.1f}" y2="{ORY + y2 * S:.1f}" stroke="{TXT}" stroke-width="{w * S:.1f}" stroke-linecap="butt"/>')
 
-DISP = ({"F0%d" % i: _W[i - 1] for i in range(1, 7)} | {"SHF": "SHFL", "Clock": "CLK", "TClk": "CLK:A", "XClk": "CLK:B"}) if MODE == "words" else {}   # v5: fill jacks labelled One..Six
+DISP = ({"F0%d" % i: _W[i - 1] for i in range(1, 7)} | {"SHF": "SHIFT", "Clock": "CLK", "TClk": "CLK:A", "XClk": "CLK:B"}) if MODE == "words" else {}   # v5: fill jacks labelled One..Six
 # v5: rows 1 and 2 of jack labels sit ABOVE their jacks, centred on them (output row stays below)
 _ABOVE = {"F01": (10.03, 87.15), "F02": (22.1, 87.15), "F05": (38.61, 87.15), "F06": (50.67, 87.15),
           "SHF": (4.95, 97.92), "TClk": (15.11, 97.94), "F03": (25.27, 97.94), "F04": (35.43, 97.94),
@@ -228,7 +228,7 @@ KN = {
     "SPREAD": (1195, 345, X_COL, nm(4)),
     "XBIAS":  (1195, 690, X_COL, nm(5)),
     "STEPS":  (1180, 1030, X_COL, nm(6)),
-    "DEJAVU": (940, 495, "#c9c9c9", "SHUFFLE"),
+    "DEJAVU": (940, 495, "#c9c9c9", "SHIFT"),
     "LENGTH": (935, 905, "#c9c9c9", "TEMPO"),
 }
 KN = {k: (*ex(v[0], v[1]), v[2], v[3]) for k, v in KN.items()}
