@@ -353,15 +353,18 @@ static void TestModifierPriority() {
   rig.Release(BUTTON_GATE);
   CHECK(rig.cs.page() == PAGE_RANDOM, "B alone");
   rig.Release(BUTTON_RANDOM);
-  // I is the fill CV depth page; EXT is not a page.
+  // I is the fill CV depth page; EXT (TAP) is the swing page.
   rig.Press(BUTTON_I);
   CHECK(rig.cs.page() == PAGE_FILL, "I is the fill depth page");
   rig.Release(BUTTON_I);
   CHECK(rig.cs.page() == PAGE_HITS, "I released");
   rig.Press(BUTTON_EXT);
-  CHECK(rig.cs.page() == PAGE_HITS, "EXT ignored");
-  for (int b = 0; b < kNumButtons; ++b) CHECK(rig.cs.led(b) == kLedOff, "LED %d on", b);
-  // Holding E with EXT held: E still works.
+  CHECK(rig.cs.page() == PAGE_SWING, "EXT is the swing page");
+  CHECK(rig.cs.led(BUTTON_EXT) == kLedGreen, "EXT LED green while held");
+  for (int b = 0; b < kNumButtons; ++b) {
+    if (b != BUTTON_EXT) CHECK(rig.cs.led(b) == kLedOff, "LED %d on", b);
+  }
+  // Holding E with EXT held: E (pressed last) wins.
   rig.Press(BUTTON_GATE);
   CHECK(rig.cs.page() == PAGE_GATE, "E works while EXT held");
 }

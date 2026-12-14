@@ -2,7 +2,10 @@
 //
 // What is saved (44 bytes): for each of the six channels, the stored value of
 // every page (hits, steps, rotation, gate length, random length, probability,
-// fill CV depth), then the X clock mode and the X clock ratio. Nothing live is
+// fill CV depth), then the X clock mode and the X clock ratio. Each channel's
+// swing (0 to 100) rides in bits that hits and rotation never use (see
+// GetSwing), so the record keeps its size and layout, and records written
+// before swing existed load as "no swing". Nothing live is
 // saved: tempo, the T ratio and the shuffle follow their knobs, and the fill CV
 // itself is a live signal.
 //
@@ -63,6 +66,45 @@ enum SavedPage {
 const int kStockSteps = 16;
 const int kStockGate = 1;  // percent: the shortest gate, so a trigger
 
+// Swing is 7 bits, kept in bits that hits and rotation never use: the top 3
+// bits of the hits byte (hits are at most 16, so 5 bits) are its low bits, and
+// the top 4 bits of the rotation byte (at most 15, so 4 bits) are its high bits.
+// Bit 7 of the x_mode byte says "this record carries swing"; without it (every
+// record written before swing existed) the bytes are plain and swing is 0, so
+// an old record with big hits or rotation values is never misread.
+const uint8_t kSwingFlag = 0x80;
+
+inline bool HasSwing(const SavedSettings& s) { return (s.x_mode & kSwingFlag) != 0; }
+inline int XMode(const SavedSettings& s) { return s.x_mode & 0x7f; }
+
+// The hits and rotation values, without any swing bits.
+inline int HitsOf(const SavedSettings& s, int channel) {
+  const int b = s.value[channel][SAVED_HITS];
+  return HasSwing(s) ? (b & 0x1f) : b;
+}
+inline int RotationOf(const SavedSettings& s, int channel) {
+  const int b = s.value[channel][SAVED_ROTATION];
+  return HasSwing(s) ? (b & 0x0f) : b;
+}
+
+inline int GetSwing(const SavedSettings& s, int channel) {
+  if (!HasSwing(s)) return 0;
+  const int low = s.value[channel][SAVED_HITS] >> 5;        // 3 bits
+  const int high = s.value[channel][SAVED_ROTATION] >> 4;   // 4 bits
+  return low | (high << 3);
+}
+
+// Store swing for a channel. The hits and rotation bytes must already hold
+// plain values (hits 0 to 16, rotation 0 to 15) and the flag must be set.
+inline void SetSwing(SavedSettings* s, int channel, int swing) {
+  if (swing < 0) swing = 0;
+  if (swing > 100) swing = 100;
+  s->value[channel][SAVED_HITS] = static_cast<uint8_t>(
+      (s->value[channel][SAVED_HITS] & 0x1f) | ((swing & 7) << 5));
+  s->value[channel][SAVED_ROTATION] = static_cast<uint8_t>(
+      (s->value[channel][SAVED_ROTATION] & 0x0f) | ((swing >> 3) << 4));
+}
+
 inline SavedSettings DefaultSettings() {
   SavedSettings s;
   for (int c = 0; c < kNumChannels; ++c) {
@@ -74,7 +116,7 @@ inline SavedSettings DefaultSettings() {
     s.value[c][SAVED_PROBABILITY] = 100;
     s.value[c][SAVED_FILL] = 100;
   }
-  s.x_mode = 0;
+  s.x_mode = kSwingFlag;  // independent mode, record carries swing
   s.x_ratio = static_cast<uint8_t>(kUnityRatio);
   return s;
 }
@@ -93,15 +135,16 @@ inline bool SettingsEqual(const SavedSettings& a, const SavedSettings& b) {
 inline bool SettingsValid(const SavedSettings& s) {
   for (int c = 0; c < kNumChannels; ++c) {
     const uint8_t* v = s.value[c];
-    if (v[SAVED_HITS] > kBuilderMaxSteps) return false;
+    if (HitsOf(s, c) > kBuilderMaxSteps) return false;
     if (v[SAVED_STEPS] < kMinSteps || v[SAVED_STEPS] > kBuilderMaxSteps) return false;
-    if (v[SAVED_ROTATION] > kBuilderMaxSteps - 1) return false;
+    if (RotationOf(s, c) > kBuilderMaxSteps - 1) return false;
+    if (GetSwing(s, c) > 100) return false;
     if (v[SAVED_GATE] < 1 || v[SAVED_GATE] > 99) return false;
     if (v[SAVED_RANDOM] > 100) return false;
     if (v[SAVED_PROBABILITY] > 100) return false;
     if (v[SAVED_FILL] > 100) return false;
   }
-  if (s.x_mode > 2) return false;
+  if (XMode(s) > 2) return false;
   if (s.x_ratio >= kNumRatios) return false;
   return true;
 }

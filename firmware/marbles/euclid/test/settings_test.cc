@@ -190,6 +190,7 @@ static void TestRecord() {
         const int v = values[vi];
         if (v < 0 || v > 255) continue;
         SavedSettings s = DefaultSettings();
+        s.x_mode = 0;  // a record from before swing: the bytes are plain
         s.value[c][limits[l].page] = static_cast<uint8_t>(v);
         uint32_t words[kRecordWords];
         BuildRecord(s, words);  // the checksum is right for these values
@@ -225,7 +226,7 @@ static void TestRecord() {
             d.value[c][SAVED_RANDOM] == 0 && d.value[c][SAVED_PROBABILITY] == 100 &&
             d.value[c][SAVED_FILL] == 100, "default values per channel");
     }
-    CHECK(d.x_mode == 0 && d.x_ratio == kUnityRatio, "default X mode and ratio");
+    CHECK(d.x_mode == kSwingFlag && d.x_ratio == kUnityRatio, "default X mode and ratio");
   }
   CHECK(!ParseRecord(std::vector<uint32_t>(kRecordWords, 0xFFFFFFFF).data(), &back), "blank is not a record");
   CHECK(!ParseRecord(std::vector<uint32_t>(kRecordWords, 0).data(), &back), "zeros are not a record");
@@ -685,7 +686,7 @@ static void TestSurfaceExportImport() {
     for (int c = 0; c < kNumChannels; ++c)
       for (int p = 0; p < kSavedPages; ++p) out.value[c][p] = 77;
     cs.Export(&out);
-    out.x_mode = static_cast<uint8_t>(X_MODE_INDEPENDENT);
+    out.x_mode = static_cast<uint8_t>(X_MODE_INDEPENDENT | kSwingFlag);
     out.x_ratio = static_cast<uint8_t>(kUnityRatio);
     CHECK(SettingsEqual(out, DefaultSettings()), "fresh surface exports the defaults");
     CHECK(SettingsValid(out), "and they are valid");
@@ -724,12 +725,12 @@ static void TestSurfaceExportImport() {
   ControlSurface cs;
   cs.Init(ch);
   SavedSettings s = DefaultSettings();
-  s.value[0][SAVED_HITS] = 20;
+  s.value[0][SAVED_HITS] = 12;
   s.value[0][SAVED_STEPS] = 5;
   cs.Import(s);
   SavedSettings out = DefaultSettings();
   cs.Export(&out);
-  CHECK(out.value[0][SAVED_HITS] == 20, "raw hits kept");
+  CHECK(out.value[0][SAVED_HITS] == 12, "raw hits kept");
   // At power-up the hits follow the knobs (a knob at 0 means no hits); every
   // other saved value comes back unchanged.
   float knobs[kNumChannels] = {0, 0, 0, 0, 0, 0};

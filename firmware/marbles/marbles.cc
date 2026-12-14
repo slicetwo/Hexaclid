@@ -58,6 +58,7 @@
 #include "marbles/euclid/gate_engine.h"
 #include "marbles/euclid/knob_maps.h"
 #include "marbles/euclid/stage3_signals.h"
+#include "marbles/euclid/swing.h"
 
 #include "marbles/clock_self_patching_detector.h"
 #include "marbles/cv_reader.h"
@@ -612,6 +613,7 @@ void ProcessStage4(IOBuffer::Block* block, size_t size) {
 euclid::ClockManager stage5_clock;
 euclid::EuclidChannel stage5_channels[euclid::kNumChannels];
 euclid::GateEngine stage5_engine;
+euclid::SwingDelay stage5_swing;
 euclid::ControlSurface stage5_surface;
 euclid::Rng stage5_rng;
 euclid::ShuffleSelector stage5_selector;
@@ -732,6 +734,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
   if (!stage5_ready) {
     stage5_clock.Init();
     stage5_engine.Init();
+    stage5_swing.Init();
     for (int c = 0; c < euclid::kNumChannels; ++c) {
       stage5_channels[c].Init();
     }
@@ -751,7 +754,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
     if (stage5_store.have_saved()) {
       const euclid::SavedSettings& saved = stage5_store.settings();
       stage5_surface.Import(saved);
-      stage5_mode.set_mode(saved.x_mode);
+      stage5_mode.set_mode(euclid::XMode(saved));
       stage5_clock.set_x_mode(stage5_mode.mode());
       stage5_length.SetXRatio(saved.x_ratio);
       stage5_clock.set_ratio(euclid::GROUP_X, stage5_length.x_ratio());
@@ -787,6 +790,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
       stage5_mode.set_mode(euclid::X_MODE_INDEPENDENT);
       stage5_clock.set_x_mode(euclid::X_MODE_INDEPENDENT);
       stage5_engine.CutAll();
+      stage5_swing.CutAll();
       stage5_pass.CutAll();
     }
     stage5_length.SetXRatio(euclid::kUnityRatio);
@@ -851,6 +855,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
   if (stage5_mode.changed()) {
     stage5_clock.set_x_mode(stage5_mode.mode());
     stage5_engine.CutAll();
+    stage5_swing.CutAll();
     stage5_pass.CutAll();
   }
   // The I LED shows the X clock mode. While I is held and a depth knob is
@@ -902,9 +907,9 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
 
   // Save the settings a few seconds after the last change, one flash word per
   // block. Nothing is written while nothing changes.
-  euclid::SavedSettings stage5_now;
+  euclid::SavedSettings stage5_now = euclid::DefaultSettings();
   stage5_surface.Export(&stage5_now);
-  stage5_now.x_mode = static_cast<uint8_t>(stage5_mode.mode());
+  stage5_now.x_mode = static_cast<uint8_t>(stage5_mode.mode() | euclid::kSwingFlag);
   stage5_now.x_ratio = static_cast<uint8_t>(stage5_length.x_ratio());
   if (stage5_saver.Update(stage5_ms, stage5_now)) {
     stage5_saved_once = true;
@@ -918,6 +923,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
   if (stage5_pass_on != stage5_pass_was_on) {
     // Patching or unplugging X in pass mode: end every gate cleanly.
     stage5_engine.CutAll();
+    stage5_swing.CutAll();
     stage5_pass.CutAll();
     stage5_pass_was_on = stage5_pass_on;
   }
@@ -944,6 +950,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
     if ((clock.step[0] || clock.step[1]) &&
         stage5_shuffle != stage5_shuffle_wanted) {
       stage5_engine.CutAll();
+      stage5_swing.CutAll();
       stage5_pass.CutAll();
       stage5_shuffle = stage5_shuffle_wanted;
     }
@@ -960,7 +967,10 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
               channel.random_pct(),
               stage5_rng.Float01(),
               channel.StepsToNextHit(clock.step_index[g]));
-          stage5_engine.Fire(c, length);
+          // Odd steps are delayed by the channel's swing (none when it is 0).
+          stage5_swing.Schedule(
+              &stage5_engine, c, clock.step_index[g], channel.swing_pct(),
+              clock.interval[g], length);
         }
       }
     }
@@ -968,6 +978,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
         (block->input[1][i] & GATE_FLAG_RISING) != 0,
         (block->input[1][i] & GATE_FLAG_HIGH) != 0,
         stage5_pass_on, stage5_chance, &stage5_rng);
+    stage5_swing.Process(&stage5_engine);
     uint8_t engine_bits = stage5_engine.Process();
     if (stage5_pass_on) {
       // X channels carry the passed-through clock, not the patterns.

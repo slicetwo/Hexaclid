@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0
+
+Firmware stage 19 and a panel update.
+
+- New: swing per channel. Hold TAP and turn a channel knob (0 is straight, 100 delays every second step by half a step). It follows the clock's steps, so channels with different step counts swing together. Swing is saved with the other settings. Settings saved by earlier versions still load, with swing at 0.
+- Panel: SWING label added under TAP.
+- Tests: 155,005 new checks for swing; all earlier tests still pass.
+
 ## v0.1.1
 
 Panel and docs only. The firmware is unchanged (stage 18).

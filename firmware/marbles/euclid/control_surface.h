@@ -13,9 +13,11 @@
 //   M (upper right)      gate probability, 0 to 100 percent
 //
 //   I                    fill CV depth, 0 to 100 percent (default 100)
+//   EXT (TAP)            swing, 0 to 100 percent (default 0, straight)
 //
-// EXT is not a page (it is tap tempo). Tapping I changes the X clock mode; that
-// and the LENGTH knob's job while I is held are handled outside this class.
+// EXT is also tap tempo: a quick tap with no knob turned is a tap (that is
+// handled outside this class). Tapping I changes the X clock mode; that and the
+// LENGTH knob's job while I is held are handled outside this class.
 //
 // Fill CV: each channel can have an offset (set with SetFillOffset) that is
 // added to the hits its knob sets. The knob's own value is kept separately, so
@@ -66,11 +68,13 @@ enum Page {
   PAGE_RANDOM,
   PAGE_PROBABILITY,
   PAGE_FILL,
+  PAGE_SWING,   // saved inside the hits and rotation bytes (see settings_record.h)
   kNumPages
 };
 
-// The saved-settings record stores pages in this same order.
-static_assert(kNumPages == kSavedPages, "saved pages match the control surface pages");
+// The saved-settings record stores the first kSavedPages pages in this same
+// order; swing is packed into spare bits.
+static_assert(kNumPages == kSavedPages + 1, "saved pages match the control surface pages");
 static_assert(static_cast<int>(PAGE_HITS) == static_cast<int>(SAVED_HITS) &&
               static_cast<int>(PAGE_STEPS) == static_cast<int>(SAVED_STEPS) &&
               static_cast<int>(PAGE_ROTATION) == static_cast<int>(SAVED_ROTATION) &&
@@ -127,6 +131,7 @@ class ControlSurface {
       value_[c][PAGE_RANDOM] = 0;
       value_[c][PAGE_PROBABILITY] = 100;
       value_[c][PAGE_FILL] = 100;
+      value_[c][PAGE_SWING] = 0;
       fill_offset_[c] = 0;
       locked_[c] = true;
       moved_[c] = false;
@@ -277,10 +282,18 @@ class ControlSurface {
   // raw values: hits and rotation are not clamped to the step count). The X
   // clock mode and ratio are not part of this class; the caller fills them in.
   void Export(SavedSettings* out) const {
+    out->x_mode = static_cast<uint8_t>((out->x_mode & 0x7f) | kSwingFlag);
     for (int c = 0; c < kNumChannels; ++c) {
       for (int p = 0; p < kSavedPages; ++p) {
         out->value[c][p] = static_cast<uint8_t>(value_[c][p]);
       }
+      // Hits and rotation are kept within what the firmware can use (16 and
+      // 15), so the spare bits above them are free for swing.
+      if (out->value[c][SAVED_HITS] > kMaxSteps) out->value[c][SAVED_HITS] = kMaxSteps;
+      if (out->value[c][SAVED_ROTATION] > kMaxSteps - 1) {
+        out->value[c][SAVED_ROTATION] = kMaxSteps - 1;
+      }
+      SetSwing(out, c, value_[c][PAGE_SWING]);
     }
   }
 
@@ -289,6 +302,9 @@ class ControlSurface {
   void Import(const SavedSettings& in) {
     for (int c = 0; c < kNumChannels; ++c) {
       for (int p = 0; p < kSavedPages; ++p) value_[c][p] = in.value[c][p];
+      value_[c][PAGE_HITS] = HitsOf(in, c);
+      value_[c][PAGE_ROTATION] = RotationOf(in, c);
+      value_[c][PAGE_SWING] = GetSwing(in, c);
       for (int p = 0; p < kNumPages; ++p) Apply(c, p);
       locked_[c] = true;
       moved_[c] = false;
@@ -308,6 +324,7 @@ class ControlSurface {
       value_[c][PAGE_RANDOM] = 0;
       value_[c][PAGE_PROBABILITY] = 100;
       value_[c][PAGE_FILL] = 100;
+      value_[c][PAGE_SWING] = 0;
       // The nearest hit count to where the knob is (plain rounding, no
       // hysteresis: the knob must count as caught on the hits page afterwards).
       value_[c][PAGE_HITS] = static_cast<int>(
@@ -378,14 +395,16 @@ class ControlSurface {
       case BUTTON_RANDOM: return PAGE_RANDOM;
       case BUTTON_PROBABILITY: return PAGE_PROBABILITY;
       case BUTTON_I: return PAGE_FILL;
+      case BUTTON_EXT: return PAGE_SWING;
       default: return PAGE_HITS;
     }
   }
 
-  // The E, B and M LEDs have red as well as green (t DEJA VU and X DEJA VU are
-  // green only). Only page buttons are asked.
+  // The E, B and M LEDs have red as well as green (t DEJA VU, X DEJA VU and EXT
+  // are green only). Only page buttons are asked.
   static bool HasRedLed(int button) {
-    return button != BUTTON_STEPS && button != BUTTON_ROTATION;
+    return button != BUTTON_STEPS && button != BUTTON_ROTATION &&
+           button != BUTTON_EXT;
   }
 
   static int ButtonOfPage(int page) {
@@ -395,6 +414,7 @@ class ControlSurface {
       case PAGE_GATE: return BUTTON_GATE;
       case PAGE_RANDOM: return BUTTON_RANDOM;
       case PAGE_PROBABILITY: return BUTTON_PROBABILITY;
+      case PAGE_SWING: return BUTTON_EXT;
       default: return BUTTON_I;  // PAGE_FILL
     }
   }
@@ -433,6 +453,7 @@ class ControlSurface {
         break;
       }
       case PAGE_FILL: break;  // read by the fill CV code, no channel setting
+      case PAGE_SWING: ch.set_swing_pct(v); break;
       case PAGE_STEPS:
         ch.SetSteps(v);
         Apply(channel, PAGE_HITS);  // hits are limited by the step count

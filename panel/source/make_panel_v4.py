@@ -262,6 +262,8 @@ for name, (x, y, ring, big, lab) in BT.items():
         text(cx, cy + 66, lab, 15 if lab == "RNDGATE" else 18, TXT, "middle", "bold")
         if name == "I":
             text(cx, cy + 66 + 26, "BTIME", 18, TXT, "middle", "bold")
+        if name == "EXT":
+            text(cx, cy + 66 + 22, "SWING", 14, TXT, "middle", "bold")   # TAP + hold a knob
 # button LEDs
 for (lx, ly) in E.LED_HOLES:
     led(*P(*mm2px(lx, ly)))

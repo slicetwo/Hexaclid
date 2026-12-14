@@ -26,6 +26,7 @@ class EuclidChannel {
     gate_pct_ = 50;
     random_pct_ = 0;
     probability_pct_ = 100;
+    swing_pct_ = 0;
     staged_steps_ = steps_;
     staged_hits_ = hits_;
     staged_rotation_ = rotation_;
@@ -53,6 +54,8 @@ class EuclidChannel {
   void set_gate_pct(int pct) { gate_pct_ = Clamp(pct, 1, 99); }
   void set_random_pct(int pct) { random_pct_ = Clamp(pct, 0, 100); }
   void set_probability_pct(int pct) { probability_pct_ = Clamp(pct, 0, 100); }
+  // Swing, 0 (straight) to 100 (see swing.h). Applied by the caller, not here.
+  void set_swing_pct(int pct) { swing_pct_ = Clamp(pct, 0, 100); }
 
   // Apply staged pattern settings now instead of at the next tick. Used for
   // a channel that is not being ticked (the X channels in pass-through mode)
@@ -67,6 +70,7 @@ class EuclidChannel {
   int gate_pct() const { return gate_pct_; }
   int random_pct() const { return random_pct_; }
   int probability_pct() const { return probability_pct_; }
+  int swing_pct() const { return swing_pct_; }
   uint32_t mask() const { return mask_; }
 
   // Steps from `group_step` to the next hit of the pattern as it stands now
@@ -117,6 +121,7 @@ class EuclidChannel {
   int gate_pct_;
   int random_pct_;
   int probability_pct_;
+  int swing_pct_;
 
   int staged_steps_;
   int staged_hits_;

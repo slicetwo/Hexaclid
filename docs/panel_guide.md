@@ -19,8 +19,9 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
   - Tap: CLK:B mode (LED green Independent, yellow Passthrough, red Reset).
   - Hold and turn a channel knob: fill CV depth.
   - Hold and turn the Tempo/Ratio knob: CLK:B ratio.
-- **TAP:**
-  - Tap tempo.
+- **TAP/SWING:**
+  - Tap: tap tempo.
+  - Hold and turn a channel knob: swing for that channel, 0 (straight) to 100 (every second step delayed by half a step). The count follows the clock's steps, so channels with different step counts swing together.
   - After using a modifier, its LED glows brighter as a fill knob nears its value, then flashes and turns off when it catches.
   - Blinks once per save.
 
