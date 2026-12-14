@@ -33,7 +33,7 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
 
 ## Outputs
 
-- **CLK:** master clock out (follows CLK:A or the internal clock).
+- **CLOCK:** master clock out (follows CLK:A or the internal clock).
 - **ONE to SIX:** the six channel outputs.
 
 ## CLK:B modes

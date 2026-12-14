@@ -11,7 +11,7 @@ Hexaclid is **not affiliated with or endorsed by Mutable Instruments**. The firm
 - Six channels (ONE to SIX), 1 to 16 steps each, with Euclidean fill, rotation, gate length, random gate length and gate probability per channel.
 - Random gate length reaches up to 99 percent of the gap to the next hit, so sparse patterns can sound tied.
 - A FILL CV input for every channel (+-5 V), with a depth setting.
-- Two clocks: CLK:A drives ONE to THREE, CLK:B drives FOUR to SIX. Each has its own ratio (/16 to X4), plus an internal clock of 30 to 300 BPM with tap tempo. The CLK jack outputs the master clock.
+- Two clocks: CLK:A drives ONE to THREE, CLK:B drives FOUR to SIX. Each has its own ratio (/16 to X4), plus an internal clock of 30 to 300 BPM with tap tempo. The CLOCK jack outputs the master clock.
 - Three CLK:B modes, set with the BMODE button: Independent, Passthrough (each CLK:B pulse reaches FOUR to SIX by chance, fill divided by steps) and Reset (each CLK:B pulse restarts both groups).
 - Output shift across the six outputs (SHIFT knob, with CV on the SHIFT jack): moves every pattern one jack along ONE to SIX and back to ONE.
 - Hold a button and turn a knob to edit, with pickup (knobs never jump) and LED feedback on the TAP LED.

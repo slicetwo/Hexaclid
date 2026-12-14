@@ -5,6 +5,7 @@
 Panel and docs only. The firmware is unchanged (stage 18).
 
 - Renamed SHUFFLE to SHIFT on the panel (knob and CV jack), because the knob moves every pattern along the outputs and does not randomise anything.
+- Renamed the master clock output label from CLK to CLOCK.
 - Panel guide image added to the README.
 
 ## v0.1.0
