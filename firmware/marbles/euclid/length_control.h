@@ -34,7 +34,13 @@ struct LengthOutput {
 };
 
 static const float kLengthMoveThreshold = 0.03f;    // knob travel that takes the tempo back
-static const float kLengthTempoStep = 0.002f;       // knob change that updates the tempo
+static const float kLengthTempoStep = 0.003f;       // knob change that updates the tempo
+// Tempo knob smoothing: small wobbles (electrical noise on the pot) are
+// averaged away, so a knob left alone gives a perfectly steady tempo. A move
+// bigger than kLengthTempoSnap passes straight through with no lag.
+static const float kLengthTempoSmooth = 0.01f;
+static const float kLengthTempoSnap = 0.01f;
+static const float kLengthTempoEnd = 0.004f;
 
 class LengthControl {
  public:
@@ -46,6 +52,7 @@ class LengthControl {
     tempo_active_ = true;
     anchor_ = 0.0f;
     applied_knob_ = -1.0f;
+    smooth_knob_ = -1.0f;
     previous_patched_ = false;
     previous_i_held_ = false;
     t_locked_ = false;
@@ -150,6 +157,7 @@ class LengthControl {
   }
 
   void FollowTempo(float knob, LengthOutput* out) {
+    SmoothKnob(knob);
     float d = knob - anchor_;
     if (d < 0.0f) d = -d;
     if (!tempo_active_ && d > kLengthMoveThreshold) {
@@ -162,16 +170,35 @@ class LengthControl {
       applied_knob_ = -1.0f;
     }
     if (tempo_active_) {
-      float step = knob - applied_knob_;
+      // The very ends of the knob count as the ends (30 and 300 BPM exactly).
+      float eff = smooth_knob_;
+      // Once there, it takes a clear move to leave (a pot read at its end stop
+      // wobbles one way only, because readings cannot go below 0 or above 1).
+      const float high_end = applied_knob_ == 1.0f ? 3.0f * kLengthTempoEnd : kLengthTempoEnd;
+      const float low_end = applied_knob_ == 0.0f ? 3.0f * kLengthTempoEnd : kLengthTempoEnd;
+      if (eff > 1.0f - high_end) eff = 1.0f;
+      if (eff < low_end) eff = 0.0f;
+      float step = eff - applied_knob_;
       if (step < 0.0f) step = -step;
-      if (step > kLengthTempoStep) {
-        applied_knob_ = knob;
+      if (step > kLengthTempoStep ||
+          (eff != applied_knob_ && (eff == 0.0f || eff == 1.0f))) {
+        applied_knob_ = eff;
         out->tempo_changed = true;
-        out->bpm = TempoBpm(knob);
+        out->bpm = TempoBpm(eff);
       }
     }
   }
 
+  void SmoothKnob(float knob) {
+    float d = knob - smooth_knob_;
+    if (smooth_knob_ < 0.0f || d > kLengthTempoSnap || d < -kLengthTempoSnap) {
+      smooth_knob_ = knob;  // first reading, or a real move: no lag
+    } else {
+      smooth_knob_ += kLengthTempoSmooth * d;
+    }
+  }
+
+  float smooth_knob_;
   int t_ratio_;
   int x_ratio_;
   bool tempo_active_;

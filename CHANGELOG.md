@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.1
+
+Firmware stage 20: a noise-hardening pass after a full audit. No new features, and the settings format is unchanged, so saved patterns carry over and you can go back to v0.2.0.
+
+- Tempo knob: electrical noise on the pot can no longer make the tempo wander. Small wobble is averaged away, real moves pass straight through, and the ends give exactly 30 and 300 BPM.
+- Fill CV: a steady CV sitting near the boundary between two hit counts no longer flickers between them.
+- Value knobs (hits, steps, rotation, gate, random, probability, swing): a knob resting between two values stays put (hysteresis 0.7 to 0.8 of a value). Landing on 8 hits of 16 is as easy as before.
+- Tests: new noise test suite; every suite also passes under address and undefined-behaviour sanitizers.
+
 ## v0.2.0
 
 Firmware stage 19 and a panel update.

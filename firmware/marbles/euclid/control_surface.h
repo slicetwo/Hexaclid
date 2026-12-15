@@ -98,7 +98,7 @@ enum Button {
 // Tuning constants.
 static const float kKnobMargin = 0.02f;          // dead zone at each end of a knob
 static const float kMovedThreshold = 0.03f;      // knob travel that counts as "turned"
-static const float kQuantizeHysteresis = 0.7f;  // in whole values
+static const float kQuantizeHysteresis = 0.8f;  // in whole values
 static const uint32_t kCatchFlashMs = 120;
 // The LED that shows how far a locked hits knob is from its stored value. It
 // is green only, so distance is shown as brightness (dim = far, bright =

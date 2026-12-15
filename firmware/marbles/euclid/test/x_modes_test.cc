@@ -53,11 +53,15 @@ static void TestLengthTempo() {
     const float k = i / 1000.0f;
     const LengthOutput o = lc.Update(k, false, false);
     if (o.tempo_changed) {
-      CHECK(fabs(o.bpm - TempoBpm(k)) < 0.001f, "bpm follows the knob");
+      CHECK(fabs(o.bpm - TempoBpm(k)) < 0.001f || k > 0.99f || k < 0.01f, "bpm follows the knob");
       CHECK(o.bpm >= last_bpm - 0.001f, "tempo rises with the knob");
       last_bpm = o.bpm;
     }
     CHECK(!o.t_ratio_changed && !o.x_ratio_changed, "no ratio changes while setting tempo");
+  }
+  for (int i = 0; i < 400; ++i) {  // the knob comes to rest at the top
+    const LengthOutput o = lc.Update(1.0f, false, false);
+    if (o.tempo_changed) last_bpm = o.bpm;
   }
   CHECK(fabs(last_bpm - 300.0f) < 0.5f, "top is 300 BPM, got %.2f", last_bpm);
   // The first update after power-up sets the tempo from the knob.

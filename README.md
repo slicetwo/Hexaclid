@@ -22,7 +22,7 @@ The control guide is in `docs/panel_guide.md`.
 
 ## Status
 
-Version 0.2.0. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is firmware stage 19. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
+Version 0.2.1. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is firmware stage 20. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
 
 Inside the source the clock groups are still called T and X (from the original code). On the panel and in the guide they are A and B.
 
