@@ -15,14 +15,14 @@ Hexaclid is **not affiliated with or endorsed by Mutable Instruments**. The firm
 - Three CLK:B modes, set with the BMODE button: Independent, Passthrough (each CLK:B pulse reaches FOUR to SIX by chance, fill divided by steps) and Reset (each CLK:B pulse restarts both groups).
 - Output shift across the six outputs (SHIFT knob, with CV on the SHIFT jack): moves every pattern one jack along ONE to SIX and back to ONE.
 - Swing per channel: hold TAP and turn a channel knob.
-- Hold a button and turn a knob to edit, with pickup (knobs never jump) and LED feedback on the TAP LED.
+- Hold a button and turn a knob to edit, with pickup (knobs never jump) and LED feedback: the TAP LED for pickup, the BMODE LED for the fade, and STEPS and ROTATE blips as a hits knob crosses each value.
 - Settings save by themselves; hold STEPS and ROTATE for 5 seconds to reset to default settings.
 
 The control guide is in `docs/panel_guide.md`.
 
 ## Status
 
-Version 0.2.1. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is firmware stage 20. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
+Version 0.2.2. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is firmware stage 25. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
 
 Inside the source the clock groups are still called T and X (from the original code). On the panel and in the guide they are A and B.
 

@@ -271,13 +271,20 @@ static void TestFuzz() {
       if (b == BUTTON_EXT) CHECK(c == kLedOff || (c & 0xff00ffu) == 0, "EXT LED %d shows %06x", b, c);
     }
     int lit = 0;
-    for (int b = 0; b < kNumButtons; ++b) if (rig.cs.led(b) != kLedOff) ++lit;
+    for (int b = 0; b < kNumButtons; ++b) {
+      if (rig.cs.led(b) == kLedOff) continue;
+      // The hits blip (STEPS and/or ROTATE, hits page only) is the exception.
+      if ((b == BUTTON_STEPS || b == BUTTON_ROTATION) && rig.cs.hits_blip_showing(rig.now)) continue;
+      ++lit;
+    }
     CHECK(lit <= 1, "at most the held page's LED is lit (%d)", lit);
     if (rig.cs.page() == PAGE_HITS) {
       // Idle: only the hits-pickup LED (PROBABILITY) may be lit, and only
       // while some hits knob is still locked.
       for (int b = 0; b < kNumButtons; ++b) {
-        if (b != kHitsPickupLed) CHECK(rig.cs.led(b) == kLedOff, "idle: LED %d off", b);
+        if (b == kHitsPickupLed) continue;
+        if ((b == BUTTON_STEPS || b == BUTTON_ROTATION) && rig.cs.hits_blip_showing(rig.now)) continue;
+        CHECK(rig.cs.led(b) == kLedOff, "idle: LED %d off", b);
       }
       if (rig.cs.led(kHitsPickupLed) != kLedOff && rig.cs.led(kHitsPickupLed) != kLedGreen) {   // dim levels only while waiting
         bool any_locked = false;

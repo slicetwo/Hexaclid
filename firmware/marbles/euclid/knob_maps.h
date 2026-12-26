@@ -62,6 +62,22 @@ inline float TempoBpm(float position) {
   return kCentreBpm * Exp2(kLog2HighHalf * ((position - 0.5f) / 0.5f));
 }
 
+// The knob position (0 to 1) that gives `bpm`: the inverse of TempoBpm(), for
+// pickup. Tempos outside 30 to 300 give the end of the knob.
+inline float TempoPosition(float bpm) {
+  if (!(bpm > kMinBpm)) return 0.0f;
+  if (bpm >= kMaxBpm) return 1.0f;
+  float diff = bpm - kCentreBpm;
+  if (diff < 0.0f) diff = -diff;
+  if (diff < 0.05f) return 0.5f;  // the dead zone around centre
+  float lo = 0.0f, hi = 1.0f;
+  for (int i = 0; i < 24; ++i) {
+    const float mid = 0.5f * (lo + hi);
+    if (TempoBpm(mid) < bpm) lo = mid; else hi = mid;
+  }
+  return hi;
+}
+
 // Ratio index 0 to 10 (/16 to x4). Positions are spread evenly, so ratio i is
 // centred on position i / 10, matching the ticks printed on the panel.
 // `previous` is the last index returned (use -1 for none); the knob must move

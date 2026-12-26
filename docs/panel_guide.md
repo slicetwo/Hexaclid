@@ -6,7 +6,7 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
 
 - **ONE to SIX:** fill amount per channel. Their alternate functions depend on which button you are holding.
 - **SHIFT:** output shift, 0 to 5. Moves every pattern that many outputs along ONE to SIX and back to ONE. At 0 every pattern plays on its own jack.
-- **Tempo or ratio (centre knob):** 30 to 300 BPM (135 at the centre) with no clock in. Clock ratio, /16 to X4, when CLK:A is patched. Hold BMODE/BTIME to change the CLK:B ratio.
+- **Tempo or ratio (centre knob):** 30 to 300 BPM (135 at the centre) with no clock in. Clock ratio, /16 to X4, when CLK:A is patched. Hold BMODE/BTIME to change the CLK:B ratio. After a tap tempo, unplugging a clock or letting go of BMODE, the tempo (or ratio) holds until you turn the knob to it.
 
 ## Buttons (hold and turn a channel knob)
 
@@ -22,8 +22,15 @@ Numbers match the numbered guide graphic. Controls are named as printed on the p
 - **TAP/SWING:**
   - Tap: tap tempo.
   - Hold and turn a channel knob: swing for that channel, 0 (straight) to 100 (every second step delayed by half a step). The count follows the clock's steps, so channels with different step counts swing together.
-  - After using a modifier, its LED glows brighter as a fill knob nears its value, then flashes and turns off when it catches.
+  - After using a modifier, its LED glows brighter as a fill knob nears its value, then flashes and turns off when it catches. The same goes for the tempo knob when it is holding a tempo.
   - Blinks once per save.
+
+## LED feedback
+
+- **Turning a channel knob (STEPS and ROTATE LEDs):** each time the knob moves to a new hit count, one LED blips. STEPS for an odd count, ROTATE for an even count. Both flash, for longer, at half the pattern length (8 of 16 steps), so the middle is easy to land on.
+- **Tempo and ratio pickup (TAP LED):** brighter as the tempo knob nears the held tempo, a green flash when it catches.
+- **Fill CV depth and CLK:B ratio (BMODE LED):** while you hold BMODE, the LED fades red, orange, yellow, then green as the knob nears its stored value.
+- **At power-up (BMODE LED, first 6 seconds):** steady green, nothing saved yet. Steady yellow, saved settings loaded. Slow yellow blink, storage was cleaned and your settings kept. Steady red, saving is off. Fast red blink, no room to save.
 
 ## Inputs
 

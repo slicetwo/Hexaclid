@@ -98,7 +98,13 @@ enum Button {
 // Tuning constants.
 static const float kKnobMargin = 0.02f;          // dead zone at each end of a knob
 static const float kMovedThreshold = 0.03f;      // knob travel that counts as "turned"
-static const float kQuantizeHysteresis = 0.8f;  // in whole values
+// Hold around the current value, in whole values. Short ranges (hits, steps,
+// rotation: at most 16 values apart) get a soft hold so each value is wide and
+// easy to land on; long ranges (gate, probability) keep a firm hold because a
+// tiny wobble spans many values there.
+static const float kQuantizeHysteresis = 0.55f;
+static const float kQuantizeHysteresisWide = 0.8f;
+static const int kQuantizeShortRange = 16;
 static const uint32_t kCatchFlashMs = 120;
 // The LED that shows how far a locked hits knob is from its stored value. It
 // is green only, so distance is shown as brightness (dim = far, bright =
@@ -109,6 +115,11 @@ static const int kHitsPickupLed = BUTTON_EXT;
 // page fades over a shorter distance than the others.
 static const float kHitsFadeRange = 0.3f;
 static const uint32_t kBlinkHalfPeriodMs = 60;
+// Turning a hits knob blips the DEJA VU button LEDs at each new value: STEPS
+// for an odd hit count, ROTATE for an even one, both (longer) at half the
+// pattern length, so the middle is easy to land on.
+static const uint32_t kHitsBlipMs = 40;
+static const uint32_t kHitsMiddleBlipMs = 250;
 // A waiting knob this far (in knob travel, 0..1) from its value, or further,
 // shows pure red.
 static const float kFadeRange = 0.5f;
@@ -149,6 +160,9 @@ class ControlSurface {
     first_update_ = true;
     boot_follow_ = false;
     flash_until_ms_ = 0;
+    blip_until_ms_ = 0;
+    blip_steps_ = false;
+    blip_rotation_ = false;
   }
 
   // Call regularly (once per audio block is fine). `knobs` are the six raw
@@ -179,6 +193,7 @@ class ControlSurface {
         entry_pos_[c] = pos;
         prev_pos_[c] = pos;
       }
+      blip_until_ms_ = 0;
       for (int b = 0; b < kNumButtons; ++b) led_[b] = kLedOff;
       return;
     }
@@ -210,6 +225,7 @@ class ControlSurface {
       const int stored = Effective(c, page_);
 
       if (page_changed) {
+        blip_until_ms_ = 0;
         locked_[c] = true;
         moved_[c] = false;
         entry_pos_[c] = pos;
@@ -243,6 +259,7 @@ class ControlSurface {
         if (v != stored) {
           value_[c][page_] = v;
           Apply(c, page_);
+          if (page_ == PAGE_HITS) StartHitsBlip(v, hi, now_ms);
         }
       }
       if (caught_now && moved_[c]) {
@@ -275,6 +292,10 @@ class ControlSurface {
     } else if (static_cast<int32_t>(flash_until_ms_ - now_ms) > 0) {
       // A hits knob just caught its stored value: one short green flash.
       led_[kHitsPickupLed] = kLedGreen;
+    }
+    if (page_ == PAGE_HITS && static_cast<int32_t>(blip_until_ms_ - now_ms) > 0) {
+      if (blip_steps_) led_[BUTTON_STEPS] = kLedGreen;
+      if (blip_rotation_) led_[BUTTON_ROTATION] = kLedGreen;
     }
   }
 
@@ -378,7 +399,8 @@ class ControlSurface {
     if (hi <= lo) return lo;
     const float raw = static_cast<float>(lo) + pos * static_cast<float>(hi - lo);
     const float d = raw - static_cast<float>(current);
-    if (d > kQuantizeHysteresis || d < -kQuantizeHysteresis) {
+    const float h = (hi - lo) <= kQuantizeShortRange ? kQuantizeHysteresis : kQuantizeHysteresisWide;
+    if (d > h || d < -h) {
       int v = static_cast<int>(raw + 0.5f);
       if (v < lo) v = lo;
       if (v > hi) v = hi;
@@ -417,6 +439,11 @@ class ControlSurface {
       case PAGE_SWING: return BUTTON_EXT;
       default: return BUTTON_I;  // PAGE_FILL
     }
+  }
+
+  // True while a hits knob blip is lighting the STEPS and/or ROTATE LED.
+  bool hits_blip_showing(uint32_t now_ms) const {
+    return page_ == PAGE_HITS && static_cast<int32_t>(blip_until_ms_ - now_ms) > 0;
   }
 
  private:
@@ -470,6 +497,23 @@ class ControlSurface {
   int fill_offset_[kNumChannels];
   bool locked_[kNumChannels];
   bool moved_[kNumChannels];
+  // True when `hits` is the middle of a pattern of `steps`: exactly half, or
+  // for an odd length the two values either side of it. A single step has no
+  // middle.
+  static bool IsMiddle(int hits, int steps) {
+    if (steps < 2) return false;
+    if ((steps & 1) == 0) return hits * 2 == steps;
+    return hits * 2 == steps - 1 || hits * 2 == steps + 1;
+  }
+
+  void StartHitsBlip(int hits, int steps, uint32_t now_ms) {
+    const bool middle = IsMiddle(hits, steps);
+    const bool odd = (hits & 1) != 0;
+    blip_steps_ = middle || odd;
+    blip_rotation_ = middle || !odd;
+    blip_until_ms_ = now_ms + (middle ? kHitsMiddleBlipMs : kHitsBlipMs);
+  }
+
   float prev_pos_[kNumChannels];
   float entry_pos_[kNumChannels];
   bool was_pressed_[kNumButtons];
@@ -477,6 +521,9 @@ class ControlSurface {
   uint32_t order_counter_;
   uint32_t led_[kNumButtons];
   uint32_t flash_until_ms_;
+  uint32_t blip_until_ms_;  // hits knob blip, see StartHitsBlip()
+  bool blip_steps_;
+  bool blip_rotation_;
   int page_;
   bool first_update_;
   bool boot_follow_;   // set by Import(): the first Update() takes the hits from the knobs

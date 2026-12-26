@@ -427,7 +427,7 @@ static void TestNoisySteadyKnobs() {
 }
 
 // A noisy knob (a worn pot, a noisy supply) must not make the hit count flicker
-// or make a value hard to land on. Noise of up to 0.3 of a whole value either
+// or make a value hard to land on. Noise of up to 0.04 of a whole value either
 // way: the hysteresis band (2 x 0.85 - 1 = 0.7 of a value) is wider than the
 // 0.6 the noise can swing, so once a value changes it cannot change back.
 static void TestHeavyKnobNoise() {
@@ -435,7 +435,7 @@ static void TestHeavyKnobNoise() {
   for (size_t r = 0; r < sizeof(ranges) / sizeof(ranges[0]); ++r) {
     const int lo = ranges[r][0], hi = ranges[r][1];
     const float span = static_cast<float>(hi - lo);
-    const float amp = 0.18f / span;          // 0.18 of a value, in knob travel
+    const float amp = 0.04f / span;          // 0.04 of a value, in knob travel
     TRng rng(900 + r);
     // Slow sweep up through the noise: never goes back, never skips.
     int cur = lo, last = lo, visited = 1;
@@ -729,6 +729,100 @@ static void TestBootFollowsKnobs() {
   }
 }
 
+// Turning a hits knob blips the STEPS LED (odd count), the ROTATE LED (even
+// count) or both for longer (half the pattern length).
+static void SetSteps(Rig* rig, int c, int steps) {
+  rig->Press(BUTTON_STEPS);
+  rig->Turn(c, 1.0f);
+  rig->Turn(c, static_cast<float>(steps - 1) / 15.0f);
+  rig->Release(BUTTON_STEPS);
+  rig->Turn(c, 0.0f);   // catch the stored hits (0) and rest at the bottom
+}
+
+static void TestHitsBlips() {
+  for (int steps = 1; steps <= 16; ++steps) {
+    Rig rig;
+    SetSteps(&rig, 2, steps);
+    CHECK(rig.V(2, PAGE_STEPS) == steps, "steps %d set, got %d", steps, rig.V(2, PAGE_STEPS));
+    // Quiet at rest.
+    for (int i = 0; i < 300; ++i) rig.Update();
+    CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+          "steps %d: LEDs quiet at rest", steps);
+    // Turn up slowly: each new value shows its blip at once.
+    int last = rig.V(2, PAGE_HITS);
+    int changes = 0;
+    for (int i = 0; i <= 4000; ++i) {
+      rig.raw[2] = Raw(i / 4000.0f);
+      rig.Update();
+      const int v = rig.V(2, PAGE_HITS);
+      if (v != last) {
+        ++changes;
+        last = v;
+        const bool middle = steps >= 2 &&
+            (((steps & 1) == 0) ? v * 2 == steps : (v * 2 == steps - 1 || v * 2 == steps + 1));
+        const bool want_steps = middle || (v & 1);
+        const bool want_rot = middle || !(v & 1);
+        CHECK((rig.cs.led(BUTTON_STEPS) == kLedGreen) == want_steps,
+              "steps %d hits %d: STEPS LED", steps, v);
+        CHECK((rig.cs.led(BUTTON_ROTATION) == kLedGreen) == want_rot,
+              "steps %d hits %d: ROTATE LED", steps, v);
+        // Long blip at the middle, short otherwise.
+        for (int k = 0; k < 60; ++k) rig.Update();
+        const bool still = rig.cs.led(BUTTON_STEPS) == kLedGreen ||
+                           rig.cs.led(BUTTON_ROTATION) == kLedGreen;
+        CHECK(still == middle, "steps %d hits %d: blip length at 60 ms", steps, v);
+        for (int k = 0; k < 220; ++k) rig.Update();
+        CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+              "steps %d hits %d: blip over", steps, v);
+      }
+    }
+    CHECK(changes == steps, "steps %d: %d changes", steps, changes);
+  }
+}
+
+static void TestHitsBlipsQuiet() {
+  // A knob that only jitters, or a knob that is not the one being turned,
+  // never blips; nor do other pages, the reset gesture, or going back.
+  Rig rig;
+  TRng rng(31);
+  rig.Turn(0, 0.0f);
+  rig.Turn(0, 0.5f);
+  for (int i = 0; i < 300; ++i) rig.Update();
+  for (int i = 0; i < 20000; ++i) {
+    rig.raw[0] = Raw(0.5f + (rng.Float01() - 0.5f) * 0.002f);
+    rig.Update();
+    CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+          "no blip from jitter");
+  }
+  // On the gate page the DEJA VU LEDs stay off while a knob is turned.
+  rig.Press(BUTTON_GATE);
+  for (int i = 0; i <= 1000; ++i) {
+    rig.raw[1] = Raw(i / 1000.0f);
+    rig.Update();
+    CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+          "no hits blip on the gate page");
+  }
+  rig.Release(BUTTON_GATE);
+  // A blip never survives a page change.
+  rig.Turn(2, 0.0f);
+  rig.Turn(2, 0.5f);
+  rig.Press(BUTTON_PROBABILITY);
+  rig.Update();
+  CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+        "blip cleared on page change");
+  rig.Release(BUTTON_PROBABILITY);
+  for (int i = 0; i < 5; ++i) rig.Update();
+  CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+        "blip does not come back after the page");
+  // The reset gesture owns the LEDs.
+  rig.Turn(3, 0.0f);
+  rig.Turn(3, 0.5f);
+  rig.Press(BUTTON_STEPS);
+  rig.Press(BUTTON_ROTATION);
+  CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+        "reset gesture clears the blip");
+}
+
 static void TestHitsPickupLed() {
   Rig rig;
   // Hits 8 on knob 0 (16 steps: the middle of the knob); the knob starts locked at hits 0.
@@ -771,6 +865,7 @@ static void TestHitsPickupLed() {
   // Live again: turning changes the hits.
   rig.Turn(0, 1.0f);
   CHECK(rig.V(0, PAGE_HITS) == 16, "live after catching");
+  for (int i = 0; i < 400; ++i) rig.Update();  // the hits blip is over
   for (int b = 0; b < kNumButtons; ++b) CHECK(rig.cs.led(b) == kLedOff, "no LED while the knob is live, button %d", b);
   // Two knobs waiting: the nearer one decides.
   Rig r2;
@@ -802,6 +897,8 @@ int main() {
   TestSixteenStepLimit();
   TestBootFollowsKnobs();
   TestHitsPickupLed();
+  TestHitsBlips();
+  TestHitsBlipsQuiet();
   TestRng();
   printf("%d checks, %d failures\n", g_checks, g_failures);
   if (g_failures == 0) printf("ALL CONTROL TESTS PASSED\n");

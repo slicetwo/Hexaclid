@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.2
+
+Firmware stages 21 to 25. The settings format is unchanged, so saved patterns carry over and you can go back to v0.2.1.
+
+- Tempo knob pickup: after a tap tempo, unplugging a clock, or letting go of BMODE, the tempo no longer jumps when you touch the knob. It holds until you turn the knob to it, then follows. With a clock patched, the ratio works the same way.
+- TAP LED shows the pickup: it glows brighter as the tempo knob nears the held tempo and flashes green when it catches.
+- BMODE LED fades red, orange, yellow, green as you set the CLK:B ratio, like the other buttons.
+- Value knobs with up to 16 values (hits, steps, rotation) hold a little softer, so each value is wider and easier to land on. Gate and probability keep the firmer hold.
+- New hits-knob LED blips: each time a hits knob moves to a new value, STEPS blips for an odd count and ROTATE for an even count. Both flash, for longer, at half the pattern length (8 of 16), so the middle is easy to land on.
+- Power-up fix: for the first half second the tempo simply follows the knob, so a flickering clock-jack reading at power-up can no longer leave the tempo stuck waiting, or CLK:A on a clock division, until you move a knob.
+- Tests: new checks for the pickup, the LED blips and the power-up behaviour; every suite also passes under address and undefined-behaviour sanitizers.
+- Panel guide: LED FEEDBACK card added.
+
 ## v0.2.1
 
 Firmware stage 20: a noise-hardening pass after a full audit. No new features, and the settings format is unchanged, so saved patterns carry over and you can go back to v0.2.0.

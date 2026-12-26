@@ -97,8 +97,20 @@ static void TestUnplugHold() {
     if (o.tempo_changed) tempo_set = true;
   }
   CHECK(!tempo_set, "tempo is held after an unplug while the knob is still");
-  const LengthOutput o = lc.Update(0.4f + 0.05f, false, false);
-  CHECK(o.tempo_changed && fabs(o.bpm - TempoBpm(0.45f)) < 0.01f, "knob takes the tempo back");
+  // Pickup: the tempo in effect (200 BPM) stays until the knob passes through
+  // its position, however far the knob is turned in the meantime.
+  for (int i = 0; i <= 40; ++i) {
+    const LengthOutput w = lc.Update(0.4f + 0.05f * i / 40.0f, false, false, 200.0f);
+    CHECK(!w.tempo_changed, "tempo held while the knob is short of the held tempo");
+  }
+  bool caught = false;
+  float caught_bpm = 0.0f;
+  for (int i = 0; i <= 100; ++i) {
+    const LengthOutput c = lc.Update(0.45f + 0.5f * i / 100.0f, false, false, 200.0f);
+    if (c.tempo_changed && !caught) { caught = true; caught_bpm = c.bpm; }
+  }
+  CHECK(caught, "knob takes the tempo over after passing through it");
+  CHECK(fabs(caught_bpm - 200.0f) / 200.0f < 0.02f, "no jump on catch: %.2f", caught_bpm);
   CHECK(lc.t_ratio() == kUnityRatio, "T ratio returns to x1 for internal tempo");
 }
 
@@ -206,21 +218,201 @@ static void TestReleaseTempoHold() {
     if (o.tempo_changed) tempo = true;
   }
   CHECK(!tempo, "tempo untouched while I is held");
-  // Release: tempo stays until the knob moves a little.
+  // Release: the tempo stays (the knob is far from it) until the knob comes
+  // back through the tempo's position, then it takes over without a jump.
   for (int i = 0; i < 100; ++i) {
     const LengthOutput o = lc.Update(0.9f + 0.0002f * (i % 3), false, false);
     CHECK(!o.tempo_changed, "tempo held after release");
   }
-  const LengthOutput o = lc.Update(0.8f, false, false);
-  CHECK(o.tempo_changed, "knob takes the tempo back");
+  CHECK(!lc.Update(0.8f, false, false).tempo_changed, "tempo still held, knob not there yet");
+  bool caught = false;
+  float bpm = 0.0f;
+  for (int i = 0; i <= 100; ++i) {
+    const LengthOutput o = lc.Update(0.8f - 0.55f * i / 100.0f, false, false);
+    if (o.tempo_changed && !caught) { caught = true; bpm = o.bpm; }
+  }
+  CHECK(caught, "knob takes the tempo back at its position");
+  CHECK(fabs(bpm - TempoBpm(0.3f)) / TempoBpm(0.3f) < 0.02f, "no jump: %.2f vs %.2f", bpm, TempoBpm(0.3f));
 }
 
 static void TestTapHold() {
   LengthControl lc;
   lc.Update(0.3f, false, false);
-  lc.HoldTempo(0.3f);
+  lc.HoldTempo(0.3f, 120.0f);
   for (int i = 0; i < 50; ++i) CHECK(!lc.Update(0.3f, false, false).tempo_changed, "tapped tempo held");
-  CHECK(lc.Update(0.36f, false, false).tempo_changed, "knob takes over");
+  CHECK(!lc.Update(0.36f, false, false).tempo_changed, "a small turn does not take over");
+  bool caught = false;
+  float bpm = 0.0f;
+  for (int i = 0; i <= 140; ++i) {  // passes 120 BPM (about 0.46)
+    const LengthOutput o = lc.Update(0.36f + 0.14f * i / 140.0f, false, false);
+    if (o.tempo_changed && !caught) { caught = true; bpm = o.bpm; }
+  }
+  CHECK(caught && fabs(bpm - 120.0f) / 120.0f < 0.03f, "knob takes over at the tapped tempo, %.2f", bpm);
+}
+
+// TempoPosition is the inverse of TempoBpm.
+static void TestTempoPosition() {
+  for (float bpm = 31.0f; bpm < 299.0f; bpm += 0.37f) {
+    const float p = TempoPosition(bpm);
+    const float back = TempoBpm(p);
+    // The curve skips from 126.8 to 139.4 BPM around the centre dead zone:
+    // tempos in that gap cannot be reached, and map to the edge of the zone.
+    if (bpm > 126.9f && bpm < 139.3f) {
+      CHECK(p >= 0.4789f && p <= 0.5211f, "gap tempo %.2f maps next to the dead zone (%.4f)", bpm, p);
+    } else {
+      CHECK(fabs(back - bpm) / bpm < 0.001f, "inverse at %.2f BPM: pos %.4f back %.3f", bpm, p, back);
+    }
+  }
+  CHECK(TempoPosition(10.0f) == 0.0f && TempoPosition(30.0f) == 0.0f, "slow end");
+  CHECK(TempoPosition(300.0f) == 1.0f && TempoPosition(400.0f) == 1.0f, "fast end");
+  CHECK(TempoPosition(135.0f) == 0.5f, "centre");
+  for (float bpm = 31.0f; bpm < 299.0f; bpm += 1.0f) {
+    CHECK(TempoPosition(bpm + 1.0f) >= TempoPosition(bpm), "monotone at %.0f", bpm);
+  }
+}
+
+// The LED outputs: nothing shows until the knob has been turned; then the
+// closeness rises as the knob nears the held value; one catch flag at the end.
+static void TestPickupLed() {
+  // Tempo (TAP LED).
+  LengthControl lc;
+  lc.Update(0.3f, false, false);
+  lc.HoldTempo(0.3f, 200.0f);  // 200 BPM is at about 0.746
+  for (int i = 0; i < 20; ++i) {
+    const LengthOutput o = lc.Update(0.3f + 0.0005f * (i % 3), false, false);
+    CHECK(!o.pickup_waiting && !o.pickup_caught, "no LED before the knob is turned");
+  }
+  float last = -1.0f;
+  int waiting = 0, caught = 0;
+  for (int i = 0; i <= 200; ++i) {
+    const LengthOutput o = lc.Update(0.3f + 0.6f * i / 200.0f, false, false);
+    if (o.pickup_waiting) {
+      ++waiting;
+      CHECK(o.pickup_closeness >= last - 1e-5f, "closeness rises as the knob nears");
+      CHECK(o.pickup_closeness >= 0.0f && o.pickup_closeness <= 1.0f, "closeness range");
+      last = o.pickup_closeness;
+    }
+    if (o.pickup_caught) {
+      ++caught;
+      CHECK(!o.pickup_waiting, "not waiting on the catch block");
+    }
+  }
+  CHECK(waiting > 10 && caught == 1, "waiting %d caught %d", waiting, caught);
+  CHECK(last > 0.9f, "nearly full just before catching (%.3f)", last);
+  // Caught: no more LED output.
+  CHECK(!lc.Update(0.9f, false, false).pickup_waiting, "no LED once caught");
+
+  // T ratio (TAP LED) after I is released with a clock patched.
+  LengthControl lt;
+  for (int i = 0; i < 20; ++i) lt.Update(0.2f, true, false);
+  for (int i = 0; i < 10; ++i) lt.Update(0.7f, true, true);
+  CHECK(!lt.Update(0.7f, true, false).pickup_waiting, "no ratio LED before turning");
+  bool any = false;
+  for (int i = 0; i <= 60; ++i) {
+    const LengthOutput o = lt.Update(0.7f - 0.4f * i / 60.0f, true, false);
+    if (o.pickup_waiting) any = true;
+  }
+  CHECK(any, "ratio shows pickup after being turned");
+
+  // X ratio (I LED): only once the knob has been turned.
+  LengthControl lx;
+  lx.Update(0.5f, false, false);
+  CHECK(!lx.Update(0.9f, false, true).x_waiting, "no I LED fade at the press");
+  bool xw = false;
+  float xlast = -1.0f;
+  for (int i = 0; i <= 100; ++i) {
+    const LengthOutput o = lx.Update(0.9f - 0.8f * i / 100.0f, false, true);
+    if (o.x_waiting) {
+      xw = true;
+      CHECK(o.x_closeness >= 0.0f && o.x_closeness <= 1.0f, "x closeness range");
+      xlast = o.x_closeness;
+    }
+  }
+  CHECK(xw, "I LED fades while the X ratio knob is turned");
+  (void)xlast;
+  // Not shown when I is not held.
+  CHECK(!lx.Update(0.5f, false, false).x_waiting, "no I LED fade when I is released");
+}
+
+// A tapped tempo outside the knob's range is caught at the end of the knob.
+static void TestPickupAtEnds() {
+  LengthControl lc;
+  lc.Update(0.3f, false, false);
+  lc.HoldTempo(0.3f, 320.0f);
+  bool caught = false;
+  for (int i = 0; i <= 100; ++i) {
+    const LengthOutput o = lc.Update(0.3f + 0.7f * i / 100.0f, false, false);
+    if (o.tempo_changed) caught = true;
+  }
+  CHECK(caught, "a tempo above 300 is caught at the top of the knob");
+  LengthControl ld;
+  ld.Update(0.6f, false, false);
+  ld.HoldTempo(0.6f, 135.0f);  // the dead zone around centre
+  bool c2 = false;
+  float bpm = 0.0f;
+  for (int i = 0; i <= 100; ++i) {
+    const LengthOutput o = ld.Update(0.6f - 0.3f * i / 100.0f, false, false);
+    if (o.tempo_changed && !c2) { c2 = true; bpm = o.bpm; }
+  }
+  CHECK(c2 && fabs(bpm - 135.0f) < 0.5f, "centre tempo caught at the dead zone, %.2f", bpm);
+}
+
+// Power-up: whatever the first readings and the jack detection do, the tempo
+// ends up following the knob (never waiting to be caught), and pickup works
+// normally once the settling time is over.
+static void TestBootGrace() {
+  const float knob = 0.3f;
+  const float want = TempoBpm(knob);
+  // Scenario: stray first reading at the top, jack flickers patched -> unplugged.
+  for (int variant = 0; variant < 4; ++variant) {
+    LengthControl lc;
+    lc.StartBootGrace();
+    float bpm = 0.0f;
+    bool waiting = false;
+    for (int i = 0; i < 400; ++i) {
+      const float k = (i < 2 && variant != 0) ? 1.0f : knob;
+      const bool patched = (variant >= 2) && i < 5;
+      const LengthOutput o = lc.Update(k, patched, false, 300.0f);
+      if (o.tempo_changed) bpm = o.bpm;
+      if (o.pickup_waiting) waiting = true;
+    }
+    CHECK(fabs(bpm - want) < 0.5f, "variant %d: boot tempo %.2f, want %.2f", variant, bpm, want);
+    CHECK(!waiting, "variant %d: the tempo must not wait to be caught after boot", variant);
+  }
+  // A jack that reads patched for a moment (the knob picks a division) and then
+  // unplugged: the T clock must end up at x1, and tell the clock so.
+  for (int knob_pos = 0; knob_pos <= 10; ++knob_pos) {
+    const float kp = knob_pos / 10.0f;
+    LengthControl lf;
+    lf.StartBootGrace();
+    int ratio = kUnityRatio;
+    for (int i = 0; i < 300; ++i) {
+      const LengthOutput o = lf.Update(kp, i < 8, false, 135.0f);
+      if (o.t_ratio_changed) ratio = o.t_ratio;
+    }
+    CHECK(ratio == kUnityRatio && lf.t_ratio() == kUnityRatio,
+          "knob %.1f: T ratio %d after a boot-time jack flicker, want unity", kp, ratio);
+  }
+  // A lock in the middle of the settling time (a spurious tap) is undone.
+  LengthControl ld;
+  ld.StartBootGrace();
+  ld.Update(knob, false, false, 135.0f);
+  ld.HoldTempo(knob, 300.0f);
+  float bpm = 0.0f;
+  for (int i = 0; i < 400; ++i) {
+    const LengthOutput o = ld.Update(knob, false, false, 135.0f);
+    if (o.tempo_changed) bpm = o.bpm;
+  }
+  CHECK(fabs(bpm - want) < 0.5f, "a lock during settling is released: %.2f", bpm);
+  // After the settling time, unplugging a clock holds the tempo as before.
+  LengthControl le;
+  le.StartBootGrace();
+  for (int i = 0; i < kLengthBootBlocks + 10; ++i) le.Update(knob, true, false, 135.0f);
+  bool changed = false;
+  for (int i = 0; i < 50; ++i) {
+    if (le.Update(knob, false, false, 135.0f).tempo_changed) changed = true;
+  }
+  CHECK(!changed, "after boot, unplugging a clock keeps the tempo");
 }
 
 static void TestLengthFuzz() {
@@ -579,6 +771,10 @@ int main() {
   TestReleasePickup();
   TestReleaseTempoHold();
   TestTapHold();
+  TestTempoPosition();
+  TestPickupLed();
+  TestPickupAtEnds();
+  TestBootGrace();
   TestLengthFuzz();
   TestModeButton();
   TestPassThrough();

@@ -680,6 +680,7 @@ euclid::SettingsSaver<Stage5Store> stage5_saver;
 euclid::BootStorage stage5_boot = euclid::BOOT_NO_ROOM;
 uint32_t stage5_boot_ms = 0;
 uint32_t stage5_last_save_ms = 0;
+uint32_t stage5_pickup_flash_until_ms = 0;
 bool stage5_saved_once = false;
 
 // Runs once at power-up from Init(), before the audio starts.
@@ -742,6 +743,7 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
     stage5_selector.Init();
     stage5_tap.Init();
     stage5_length.Init();
+    stage5_length.StartBootGrace();
     stage5_mode.Init();
     stage5_pass.Init();
     stage5_reset.Init();
@@ -832,20 +834,8 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
   if (stage5_tap.tempo_updated()) {
     stage5_clock.set_internal_bpm(euclid::StepsPerMinute(stage5_tap.bpm()));
     stage5_clock.RestartInternal();
-    stage5_length.HoldTempo(length_knob);
+    stage5_length.HoldTempo(length_knob, stage5_tap.bpm());
   }
-  // Tap tempo blinks the EXT LED; otherwise it shows the control surface's
-  // hits-pickup brightness (dim when a locked hits knob is far from its value).
-  ui.euclid_set_led(
-      euclid::BUTTON_EXT,
-      stage5_tap.led(stage5_ms) ? euclid::kLedGreen
-                                : stage5_surface.led(euclid::BUTTON_EXT));
-  // A completed save flashes the EXT LED once.
-  if (stage5_saved_once &&
-      euclid::SaveBlipShowing(stage5_ms - stage5_last_save_ms)) {
-    ui.euclid_set_led(euclid::BUTTON_EXT, euclid::kLedGreen);
-  }
-
   // The I button: a tap cycles the X clock mode. While it is held, the
   // LENGTH knob sets the X group ratio instead of the tempo / T ratio.
   float mode_knobs[euclid::kModeButtonKnobs];
@@ -858,6 +848,46 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
     stage5_swing.CutAll();
     stage5_pass.CutAll();
   }
+  // The LENGTH knob: internal tempo, the T clock ratio when T is patched, or
+  // (with I held) the X group ratio.
+  // The tempo now in effect (BPM), for a knob that has to catch it.
+  const float stage5_period = stage5_clock.internal_period();
+  const float stage5_bpm_now = stage5_period > 1.0f
+      ? 60.0f * static_cast<float>(euclid::kSampleRate) /
+            (stage5_period * static_cast<float>(euclid::kStepsPerBeat))
+      : 0.0f;
+  const euclid::LengthOutput stage5_len = stage5_length.Update(
+      length_knob, t_patched, stage5_mode.held(), stage5_bpm_now);
+  if (stage5_len.tempo_changed) {
+    stage5_clock.set_internal_bpm(euclid::StepsPerMinute(stage5_len.bpm));
+  }
+  if (stage5_len.t_ratio_changed) {
+    stage5_clock.set_ratio(euclid::GROUP_T, stage5_len.t_ratio);
+  }
+  if (stage5_len.x_ratio_changed) {
+    stage5_clock.set_ratio(euclid::GROUP_X, stage5_len.x_ratio);
+  }
+
+  // The TAP LED: a tap tempo blinks it. A tempo or T ratio knob that is
+  // waiting to catch (after it has been turned) shows its distance: dim far
+  // away, brighter as it closes in, one flash when it catches. Otherwise it
+  // shows the hits pickup. A completed save flashes it once.
+  if (stage5_len.pickup_caught) stage5_pickup_flash_until_ms = stage5_ms + 120;
+  uint32_t stage5_tap_led = stage5_surface.led(euclid::BUTTON_EXT);
+  if (static_cast<int32_t>(stage5_pickup_flash_until_ms - stage5_ms) > 0) {
+    stage5_tap_led = euclid::kLedGreen;
+  } else if (stage5_len.pickup_waiting) {
+    stage5_tap_led =
+        euclid::ControlSurface::HitsPickupBrightness(stage5_len.pickup_closeness);
+  }
+  if (stage5_tap.led(stage5_ms)) stage5_tap_led = euclid::kLedGreen;
+  ui.euclid_set_led(euclid::BUTTON_EXT, stage5_tap_led);
+  // A completed save flashes the EXT LED once.
+  if (stage5_saved_once &&
+      euclid::SaveBlipShowing(stage5_ms - stage5_last_save_ms)) {
+    ui.euclid_set_led(euclid::BUTTON_EXT, euclid::kLedGreen);
+  }
+
   // The I LED shows the X clock mode. While I is held and a depth knob is
   // still waiting to catch its value, it shows the pickup colour instead.
   uint32_t stage5_i_led = euclid::kLedGreen;
@@ -870,6 +900,10 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
   if (stage5_i_pickup != euclid::kLedOff &&
       stage5_i_pickup != euclid::kLedGreen) {
     stage5_i_led = stage5_i_pickup;
+  } else if (stage5_mode.held() && stage5_len.x_waiting) {
+    // Editing the CLK:B ratio: the same red - orange - yellow - green fade as
+    // the other buttons, closing in on the stored ratio.
+    stage5_i_led = euclid::LedFadeColor(stage5_len.x_closeness);
   }
   // For the first seconds after power-up the I LED says how storage came up.
   const uint32_t stage5_boot_elapsed = stage5_ms - stage5_boot_ms;
@@ -889,20 +923,6 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
         stage5_reset.CountdownLedOn(stage5_ms) ? euclid::kLedGreen : euclid::kLedOff;
     ui.euclid_set_led(euclid::BUTTON_STEPS, stage5_reset_led);
     ui.euclid_set_led(euclid::BUTTON_ROTATION, stage5_reset_led);
-  }
-
-  // The LENGTH knob: internal tempo, the T clock ratio when T is patched, or
-  // (with I held) the X group ratio.
-  const euclid::LengthOutput stage5_len = stage5_length.Update(
-      length_knob, t_patched, stage5_mode.held());
-  if (stage5_len.tempo_changed) {
-    stage5_clock.set_internal_bpm(euclid::StepsPerMinute(stage5_len.bpm));
-  }
-  if (stage5_len.t_ratio_changed) {
-    stage5_clock.set_ratio(euclid::GROUP_T, stage5_len.t_ratio);
-  }
-  if (stage5_len.x_ratio_changed) {
-    stage5_clock.set_ratio(euclid::GROUP_X, stage5_len.x_ratio);
   }
 
   // Save the settings a few seconds after the last change, one flash word per
