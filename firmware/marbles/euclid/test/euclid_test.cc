@@ -417,12 +417,15 @@ static void TestStagedChanges() {
   c.Tick(1, 0);
   CHECK(c.mask() == BuildPattern(5, 8, 0), "pattern not updated at next tick");
 
-  // Reducing steps below the stored hit count clamps hits; raising steps
-  // again does not bring the old hit count back (it was clamped).
+  // Reducing steps below the hit count no longer lowers the hits: the extra
+  // hits become ratchets (see ratchet_test.cc).
   c.SetHits(7);
   c.SetSteps(4);
   c.Tick(2, 0);
-  CHECK(c.hits() == 4 && c.steps() == 4, "hits not clamped to steps");
+  CHECK(c.hits() == 7 && c.steps() == 4, "hits changed by a lower step count");
+  CHECK(c.SubhitCount(0) + c.SubhitCount(1) + c.SubhitCount(2) +
+                c.SubhitCount(3) == 7,
+        "7 hits over 4 steps do not add up");
 
   // Probability extremes.
   EuclidChannel p;

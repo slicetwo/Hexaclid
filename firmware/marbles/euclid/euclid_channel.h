@@ -1,6 +1,9 @@
 // One Euclidean channel: its settings, its pattern, and the decision of
 // whether a given clock step fires.
 //
+// With more hits than steps (ratchets) every step plays and the extra hits
+// are spread evenly over the steps (see SubhitCount()).
+//
 // Settings changed by the user are only staged. They are committed (and the
 // pattern rebuilt) at the next clock tick, so a pattern never changes in the
 // middle of a step.
@@ -32,6 +35,8 @@ class EuclidChannel {
     staged_rotation_ = rotation_;
     dirty_ = true;
     mask_ = 0;
+    extra_mask_ = 0;
+    base_ = 0;
     Commit();
   }
 
@@ -85,6 +90,29 @@ class EuclidChannel {
     return 1;  // no hits at all: nothing to measure against
   }
 
+  // How many times the pattern plays within the step `group_step` (before
+  // probability): 0 or 1 when hits <= steps; with more hits than steps every
+  // step plays and the extra hits are spread evenly over the steps, so a step
+  // plays hits / steps times, one more on `hits % steps` evenly spread steps.
+  // Applies staged settings first, like Tick().
+  int SubhitCount(uint32_t group_step) {
+    if (dirty_) Commit();
+    const int position = static_cast<int>(group_step % static_cast<uint32_t>(steps_));
+    if (hits_ <= steps_) return PatternHit(mask_, position) ? 1 : 0;
+    return base_ + (PatternHit(extra_mask_, position) ? 1 : 0);
+  }
+
+  // One probability roll for one sub-hit. `random` is a uniform 32-bit random
+  // number. True if that sub-hit plays.
+  bool Roll(uint32_t random) const {
+    if (probability_pct_ >= 100) return true;
+    if (probability_pct_ <= 0) return false;
+    // random scaled to 0..99 without bias worth caring about at 32 bits.
+    const uint32_t roll = static_cast<uint32_t>(
+        (static_cast<uint64_t>(random) * 100) >> 32);
+    return roll < static_cast<uint32_t>(probability_pct_);
+  }
+
   // Call once per clock tick of the channel's group. `group_step` is the
   // group's free-running step counter. `random` is a uniform 32-bit random
   // number. Returns true if the gate should fire.
@@ -92,12 +120,7 @@ class EuclidChannel {
     if (dirty_) Commit();
     const int position = static_cast<int>(group_step % static_cast<uint32_t>(steps_));
     if (!PatternHit(mask_, position)) return false;
-    if (probability_pct_ >= 100) return true;
-    if (probability_pct_ <= 0) return false;
-    // random scaled to 0..99 without bias worth caring about at 32 bits.
-    const uint32_t roll = static_cast<uint32_t>(
-        (static_cast<uint64_t>(random) * 100) >> 32);
-    return roll < static_cast<uint32_t>(probability_pct_);
+    return Roll(random);
   }
 
  private:
@@ -107,11 +130,22 @@ class EuclidChannel {
 
   void Commit() {
     steps_ = staged_steps_;
-    // Hits are stored as a whole number and only clamped when they would
-    // exceed the step count.
-    hits_ = staged_hits_ > steps_ ? steps_ : staged_hits_;
+    // Hits may exceed the step count (ratchets): up to kMaxSteps whatever the
+    // pattern length.
+    hits_ = staged_hits_;
     rotation_ = staged_rotation_ % steps_;
-    mask_ = BuildPattern(hits_, steps_, rotation_);
+    if (hits_ <= steps_) {
+      // The ordinary Euclidean pattern: a step plays once or not at all.
+      mask_ = BuildPattern(hits_, steps_, rotation_);
+      extra_mask_ = 0;
+      base_ = 0;
+    } else {
+      // Every step plays at least `base_` times; `hits % steps` of them,
+      // evenly spread (and rotated like any pattern), play once more.
+      base_ = hits_ / steps_;
+      extra_mask_ = BuildPattern(hits_ % steps_, steps_, rotation_);
+      mask_ = BuildPattern(steps_, steps_, rotation_);
+    }
     dirty_ = false;
   }
 
@@ -127,7 +161,9 @@ class EuclidChannel {
   int staged_hits_;
   int staged_rotation_;
   bool dirty_;
-  uint32_t mask_;
+  uint32_t mask_;        // steps that play at least once
+  uint32_t extra_mask_;  // with hits > steps: steps that play base_ + 1 times
+  int base_;             // with hits > steps: times every step plays at least
 };
 
 }  // namespace euclid

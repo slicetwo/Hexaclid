@@ -8,21 +8,21 @@ Hexaclid is **not affiliated with or endorsed by Mutable Instruments**. The firm
 
 ## What it does
 
-- Six channels (ONE to SIX), 1 to 16 steps each, with Euclidean fill, rotation, gate length, random gate length and gate probability per channel.
+- Six channels (ONE to SIX), 1 to 16 steps each, up to 16 hits (more hits than steps gives ratchets), with Euclidean fill, rotation, gate length, random gate length and gate probability per channel.
 - Random gate length reaches up to 99 percent of the gap to the next hit, so sparse patterns can sound tied.
 - A FILL CV input for every channel (+-5 V), with a depth setting.
-- Two clocks: CLK:A drives ONE to THREE, CLK:B drives FOUR to SIX. Each has its own ratio (/16 to X4), plus an internal clock of 30 to 300 BPM with tap tempo. The CLOCK jack outputs the master clock.
-- Three CLK:B modes, set with the BMODE button: Independent, Passthrough (each CLK:B pulse reaches FOUR to SIX by chance, fill divided by steps) and Reset (each CLK:B pulse restarts both groups).
+- Two clocks: CLK:A drives ONE to THREE (all six in some modes), CLK:B drives FOUR to SIX. Each has its own ratio (/16 to X4), plus an internal clock of 30 to 300 BPM with tap tempo. The CLOCK jack outputs the master clock.
+- Three clock modes, set with the MODE button: Independent, Passthrough (incoming clocks reach the outputs by chance, fill divided by steps, keeping their timing and gate lengths) and Reset (each CLK:B pulse restarts both groups).
 - Output shift across the six outputs (SHIFT knob, with CV on the SHIFT jack): moves every pattern one jack along ONE to SIX and back to ONE.
 - Swing per channel: hold TAP and turn a channel knob.
-- Hold a button and turn a knob to edit, with pickup (knobs never jump) and LED feedback: the TAP LED for pickup, the BMODE LED for the fade, and STEPS and ROTATE blips as a hits knob crosses each value.
+- Hold a button and turn a knob to edit, with pickup (knobs never jump) and LED feedback: the TAP LED for pickup, the MODE LED for the fade, and STEPS and ROTATE blips as a hits knob crosses each value.
 - Settings save by themselves; hold STEPS and ROTATE for 5 seconds to reset to default settings.
 
 The control guide is in `docs/panel_guide.md`.
 
 ## Status
 
-Version 0.2.2. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is firmware stage 25. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
+Version 0.2.3. The firmware was developed in small stages, each tested on a PC first and then flashed and tested on hardware. This release is firmware stage 30. The panel has been checked on the computer only: **no panel has been ordered or fitted yet**.
 
 Inside the source the clock groups are still called T and X (from the original code). On the panel and in the guide they are A and B.
 

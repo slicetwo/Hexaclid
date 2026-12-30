@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.2.3
+
+Firmware stages 26 to 30, plus a panel label update. The settings format is unchanged, so saved patterns carry over and you can go back to v0.2.2.
+
+- **Ratchets.** The hits knob now goes from 0 to 16 on every pattern length. With more hits than steps, the extra hits are packed into the steps as repeats (3 steps with 7 hits gives 2, 2 and 3 hits per step, spread by the same Euclidean rule). Gate length, random gate length, probability (each repeat rolls on its own) and swing all apply. Swing delays the whole step, repeats included. Repeats closer than about 4 ms are dropped so every gate stays clean.
+- **Hits knob LED blips** are shorter (75 ms) and the landmarks no longer depend on the step count: 4 and 12 hits show both LEDs at medium for 300 ms, 8 hits shows both at full for 500 ms, on every pattern length.
+- **Steps page LEDs.** While you hold STEPS and turn a knob, the LEDs show the value until you let go: odd counts light STEPS, even counts light ROTATE, and 4, 8 and 12 light both.
+- **Knobs meet in the middle.** The steps and rotation knobs now land on 8 at noon, the same place as 8 hits, and every other value (gate, random, probability, fill depth, swing) sits at its middle at noon.
+- **Orange mode (Passthrough) now covers all six channels.** Orange applies a chance (fill divided by steps) to incoming clocks and passes each pulse with its own timing and gate length:
+  - CLK:A only: ONE to SIX all pass CLK:A.
+  - CLK:A and CLK:B: ONE to THREE pass CLK:A, FOUR to SIX pass CLK:B.
+  - CLK:B only: FOUR to SIX pass CLK:B, ONE to THREE play their patterns on the internal clock.
+  - Nothing patched: patterns, as before.
+  - Patching or unplugging a clock cuts every gate cleanly. CLK:A still sets the tempo or ratio when it is patched. A channel with more hits than steps passes every pulse.
+- **Panel labels** (not yet ordered): the CLK:B mode button is now MODE (in a box under FIVE, with a line to the button), with CVDPTH (fill CV depth) and B÷x (CLK:B ratio) printed under it. GATE, PROB, RNDGATE, SWING, MODE, CVDPTH and B÷x are 15 percent larger.
+- Tests: new ratchet and pass-router suites; every suite also passes under address and undefined-behaviour sanitizers.
+
 ## v0.2.2
 
 Firmware stages 21 to 25. The settings format is unchanged, so saved patterns carry over and you can go back to v0.2.1.

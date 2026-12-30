@@ -707,8 +707,8 @@ static void TestSurfaceExportImport() {
     for (int c = 0; c < kNumChannels; ++c) {
       ch[c].Refresh();
       CHECK(ch[c].steps() == in.value[c][SAVED_STEPS], "steps applied");
-      const int hits = in.value[c][SAVED_HITS] > in.value[c][SAVED_STEPS] ? in.value[c][SAVED_STEPS] : in.value[c][SAVED_HITS];
-      CHECK(ch[c].hits() == hits, "hits applied (limited by steps)");
+      // Hits are applied as saved, up to 16 (more than the steps = ratchets).
+      CHECK(ch[c].hits() == in.value[c][SAVED_HITS], "hits applied");
       CHECK(ch[c].gate_pct() == in.value[c][SAVED_GATE], "gate applied");
       CHECK(ch[c].random_pct() == in.value[c][SAVED_RANDOM], "random applied");
       CHECK(ch[c].probability_pct() == in.value[c][SAVED_PROBABILITY], "probability applied");

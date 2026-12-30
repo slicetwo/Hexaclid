@@ -58,6 +58,7 @@
 #include "marbles/euclid/gate_engine.h"
 #include "marbles/euclid/knob_maps.h"
 #include "marbles/euclid/stage3_signals.h"
+#include "marbles/euclid/ratchet.h"
 #include "marbles/euclid/swing.h"
 
 #include "marbles/clock_self_patching_detector.h"
@@ -613,7 +614,7 @@ void ProcessStage4(IOBuffer::Block* block, size_t size) {
 euclid::ClockManager stage5_clock;
 euclid::EuclidChannel stage5_channels[euclid::kNumChannels];
 euclid::GateEngine stage5_engine;
-euclid::SwingDelay stage5_swing;
+euclid::StepScheduler stage5_swing;
 euclid::ControlSurface stage5_surface;
 euclid::Rng stage5_rng;
 euclid::ShuffleSelector stage5_selector;
@@ -622,9 +623,9 @@ int stage5_shuffle = 0;  // position in use
 bool stage5_ready = false;
 euclid::LengthControl stage5_length;
 euclid::ModeButton stage5_mode;
-euclid::PassThrough stage5_pass;
+euclid::PassRouter stage5_pass;
 euclid::FillCv stage5_fill[euclid::kNumChannels];
-bool stage5_pass_was_on = false;
+euclid::PassRoute stage5_pass_route = euclid::RoutePass(false, false, false);
 // Stage 11: hold the t DEJA VU and X DEJA VU buttons together for 5 seconds
 // to put every saved setting back to stock.
 euclid::ResetGesture stage5_reset;
@@ -936,20 +937,25 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
     stage5_last_save_ms = stage5_ms;
   }
 
-  // X pass-through mode: the X clock jack is passed to the X channels, each
-  // with a chance of hits / steps.
-  const bool stage5_pass_on =
-      stage5_mode.mode() == euclid::X_MODE_PASS && block->input_patched[1];
-  if (stage5_pass_on != stage5_pass_was_on) {
-    // Patching or unplugging X in pass mode: end every gate cleanly.
+  // Orange (pass-through) mode: CLK:A is passed to channels ONE to THREE, and
+  // to FOUR to SIX when CLK:B is empty; CLK:B is passed to FOUR to SIX. Each
+  // passing channel has a chance of hits / steps.
+  const euclid::PassRoute stage5_route = euclid::RoutePass(
+      stage5_mode.mode() == euclid::X_MODE_PASS,
+      block->input_patched[0], block->input_patched[1]);
+  if (stage5_route != stage5_pass_route) {
+    // Patching or unplugging a clock in pass mode: end every gate cleanly.
     stage5_engine.CutAll();
     stage5_swing.CutAll();
     stage5_pass.CutAll();
-    stage5_pass_was_on = stage5_pass_on;
+    stage5_pass_route = stage5_route;
   }
-  uint32_t stage5_chance[3];
-  for (int c = 0; c < 3; ++c) {
-    stage5_chance[c] = euclid::PassChance(&stage5_channels[3 + c]);
+  uint32_t stage5_chance[euclid::kNumChannels];
+  for (int c = 0; c < euclid::kNumChannels; ++c) {
+    // Only a passing channel is refreshed here; the others apply their staged
+    // settings on their own clock ticks, as before.
+    const bool passing = c < 3 ? stage5_route.t_on : stage5_route.x_on;
+    stage5_chance[c] = passing ? euclid::PassChance(&stage5_channels[c]) : 0;
   }
 
   for (size_t i = 0; i < size; ++i) {
@@ -978,33 +984,29 @@ void ProcessStage5(IOBuffer::Block* block, size_t size) {
     for (int g = 0; g < euclid::kNumGroups; ++g) {
       if (!clock.step[g]) continue;
       for (int c = g * 3; c < g * 3 + 3; ++c) {
-        if (g == euclid::GROUP_X && stage5_pass_on) continue;
+        if (g == euclid::GROUP_X ? stage5_route.x_on : stage5_route.t_on) continue;
         euclid::EuclidChannel& channel = stage5_channels[c];
-        if (channel.Tick(clock.step_index[g], stage5_rng.Next())) {
-          const uint32_t length = euclid::ComputeGateLength(
-              static_cast<uint32_t>(clock.interval[g]),
-              channel.gate_pct(),
-              channel.random_pct(),
-              stage5_rng.Float01(),
-              channel.StepsToNextHit(clock.step_index[g]));
-          // Odd steps are delayed by the channel's swing (none when it is 0).
-          stage5_swing.Schedule(
-              &stage5_engine, c, clock.step_index[g], channel.swing_pct(),
-              clock.interval[g], length);
-        }
+        // The step plays once, or several times with more hits than steps;
+        // probability and swing are applied inside (see ratchet.h).
+        euclid::TickChannel(&channel, &stage5_swing, &stage5_engine,
+                            &stage5_rng, c, clock.step_index[g],
+                            clock.interval[g]);
       }
     }
     const uint8_t pass_bits = stage5_pass.Process(
+        stage5_route,
+        (block->input[0][i] & GATE_FLAG_RISING) != 0,
+        (block->input[0][i] & GATE_FLAG_HIGH) != 0,
         (block->input[1][i] & GATE_FLAG_RISING) != 0,
         (block->input[1][i] & GATE_FLAG_HIGH) != 0,
-        stage5_pass_on, stage5_chance, &stage5_rng);
+        stage5_chance, &stage5_rng);
     stage5_swing.Process(&stage5_engine);
     uint8_t engine_bits = stage5_engine.Process();
-    if (stage5_pass_on) {
-      // X channels carry the passed-through clock, not the patterns.
-      engine_bits = static_cast<uint8_t>((engine_bits & 0x07) |
-                                         (pass_bits << 3));
-    }
+    // Passing channels carry the passed-through clock, not their patterns.
+    const uint8_t pass_mask = static_cast<uint8_t>(
+        (stage5_route.t_on ? 0x07 : 0) | (stage5_route.x_on ? 0x38 : 0));
+    engine_bits = static_cast<uint8_t>((engine_bits & ~pass_mask) |
+                                       (pass_bits & pass_mask));
     const uint8_t bits = euclid::PermuteBits(engine_bits, stage5_shuffle);
 
     block->gate_output[0][i + kGateDelay] = (bits & 0x01) != 0;

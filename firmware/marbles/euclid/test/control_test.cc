@@ -255,7 +255,7 @@ static void TestPageHoldsAndReleases() {
   CHECK(rig.cs.page() == PAGE_STEPS, "steps page");
   CHECK(rig.V(1, PAGE_STEPS) == 16, "steps unchanged on entry");
   rig.Turn(1, 1.0f);            // 16 steps = catch point (top of the range)
-  rig.Turn(1, 7.0f / 15.0f);    // 8 steps
+  rig.Turn(1, 8.0f / 16.0f);    // 8 steps
   CHECK(rig.V(1, PAGE_STEPS) == 8, "steps 8, got %d", rig.V(1, PAGE_STEPS));
   rig.Release(BUTTON_STEPS);
   CHECK(rig.cs.page() == PAGE_HITS, "back to hits page");
@@ -267,11 +267,12 @@ static void TestPageHoldsAndReleases() {
   CHECK(rig.channels[1].steps() == 8, "channel steps %d", rig.channels[1].steps());
   CHECK(rig.channels[1].hits() == 4, "channel hits %d", rig.channels[1].hits());
   CHECK(Popcount(rig.channels[1].mask()) == 4, "mask has 4 hits");
-  // Hits range is now 0..8, so 4 hits is half way.
-  rig.Turn(1, 0.5f);
+  // The hits range is 0..16 whatever the step count, so 4 hits is a quarter
+  // of the way and the knob still goes all the way to 16 (ratchets).
+  rig.Turn(1, 0.25f);
   CHECK(rig.V(1, PAGE_HITS) == 4, "no change at the catch point");
   rig.Turn(1, 1.0f);
-  CHECK(rig.V(1, PAGE_HITS) == 8, "hits now go up to the new step count, got %d", rig.V(1, PAGE_HITS));
+  CHECK(rig.V(1, PAGE_HITS) == 16, "hits go up to 16 on 8 steps, got %d", rig.V(1, PAGE_HITS));
 }
 
 static void TestStepsClampAndRestore() {
@@ -281,11 +282,12 @@ static void TestStepsClampAndRestore() {
   CHECK(rig.V(0, PAGE_HITS) == 12, "12 hits");
   rig.Press(BUTTON_STEPS);
   rig.Turn(0, 1.0f);
-  rig.Turn(0, 7.0f / 15.0f);  // 8 steps
+  rig.Turn(0, 8.0f / 16.0f);  // 8 steps
   CHECK(rig.V(0, PAGE_STEPS) == 8, "8 steps");
-  CHECK(rig.V(0, PAGE_HITS) == 8, "shown hits clamped to 8");
+  CHECK(rig.V(0, PAGE_HITS) == 12, "hits kept at 12 (now ratchets), got %d", rig.V(0, PAGE_HITS));
   rig.channels[0].Tick(0, 0);
-  CHECK(rig.channels[0].hits() == 8, "channel hits clamped");
+  CHECK(rig.channels[0].hits() == 12 && rig.channels[0].steps() == 8,
+        "channel hits %d steps %d", rig.channels[0].hits(), rig.channels[0].steps());
   rig.Turn(0, 1.0f);  // back to 16
   rig.Release(BUTTON_STEPS);
   CHECK(rig.V(0, PAGE_STEPS) == 16, "16 steps again, got %d", rig.V(0, PAGE_STEPS));
@@ -584,10 +586,10 @@ static void TestEndToEnd() {
   // Channel 0: steps 8, hits 5.
   rig.Press(BUTTON_STEPS);
   rig.Turn(0, 1.0f);
-  rig.Turn(0, 7.0f / 15.0f);
+  rig.Turn(0, 8.0f / 16.0f);
   rig.Release(BUTTON_STEPS);
   rig.Turn(0, 0.0f);
-  rig.Turn(0, 5.0f / 8.0f);
+  rig.Turn(0, 5.0f / 16.0f);
   // Channel 3: 16 steps (the default), 3 hits.
   rig.Turn(3, 0.0f);
   rig.Turn(3, 3.0f / 16.0f);
@@ -674,7 +676,7 @@ static void TestSixteenStepLimit() {
   CHECK(rig.V(2, PAGE_STEPS) == 1, "knob bottom is 1 step");
   // 8 steps sits just under half-way, so it lands with the knob near the middle.
   rig.Turn(2, 1.0f);
-  rig.Turn(2, 7.0f / 15.0f);
+  rig.Turn(2, 8.0f / 16.0f);
   CHECK(rig.V(2, PAGE_STEPS) == 8, "8 steps at 47%% of the travel");
   rig.Turn(2, 0.5f);
   CHECK(rig.V(2, PAGE_STEPS) == 8 || rig.V(2, PAGE_STEPS) == 9, "middle of the knob is 8 or 9");
@@ -730,11 +732,11 @@ static void TestBootFollowsKnobs() {
 }
 
 // Turning a hits knob blips the STEPS LED (odd count), the ROTATE LED (even
-// count) or both for longer (half the pattern length).
+// count) or both for longer (4, 8 and 12 hits, whatever the pattern length).
 static void SetSteps(Rig* rig, int c, int steps) {
   rig->Press(BUTTON_STEPS);
   rig->Turn(c, 1.0f);
-  rig->Turn(c, static_cast<float>(steps - 1) / 15.0f);
+  rig->Turn(c, static_cast<float>(steps) / 16.0f);
   rig->Release(BUTTON_STEPS);
   rig->Turn(c, 0.0f);   // catch the stored hits (0) and rest at the bottom
 }
@@ -758,25 +760,91 @@ static void TestHitsBlips() {
       if (v != last) {
         ++changes;
         last = v;
-        const bool middle = steps >= 2 &&
-            (((steps & 1) == 0) ? v * 2 == steps : (v * 2 == steps - 1 || v * 2 == steps + 1));
-        const bool want_steps = middle || (v & 1);
-        const bool want_rot = middle || !(v & 1);
-        CHECK((rig.cs.led(BUTTON_STEPS) == kLedGreen) == want_steps,
-              "steps %d hits %d: STEPS LED", steps, v);
-        CHECK((rig.cs.led(BUTTON_ROTATION) == kLedGreen) == want_rot,
-              "steps %d hits %d: ROTATE LED", steps, v);
-        // Long blip at the middle, short otherwise.
-        for (int k = 0; k < 60; ++k) rig.Update();
-        const bool still = rig.cs.led(BUTTON_STEPS) == kLedGreen ||
-                           rig.cs.led(BUTTON_ROTATION) == kLedGreen;
-        CHECK(still == middle, "steps %d hits %d: blip length at 60 ms", steps, v);
-        for (int k = 0; k < 220; ++k) rig.Update();
+        // The landmarks are the same hit counts on every pattern length.
+        const bool middle = v == 8;
+        const bool quarter = v == 4 || v == 12;
+        const uint32_t level = middle ? 0x00ff00u : (quarter ? 0x00b000u : 0x006000u);
+        const bool both = middle || quarter;
+        const uint32_t want_steps = (both || (v & 1)) ? level : kLedOff;
+        const uint32_t want_rot = (both || !(v & 1)) ? level : kLedOff;
+        CHECK(rig.cs.led(BUTTON_STEPS) == want_steps, "steps %d hits %d: STEPS LED %06x want %06x",
+              steps, v, static_cast<unsigned>(rig.cs.led(BUTTON_STEPS)), static_cast<unsigned>(want_steps));
+        CHECK(rig.cs.led(BUTTON_ROTATION) == want_rot, "steps %d hits %d: ROTATE LED %06x want %06x",
+              steps, v, static_cast<unsigned>(rig.cs.led(BUTTON_ROTATION)), static_cast<unsigned>(want_rot));
+        // Length: 75 ms normal, 300 ms quarter mark, 500 ms middle.
+        const int length = middle ? 500 : (quarter ? 300 : 75);
+        for (int k = 0; k < length - 5; ++k) rig.Update();
+        CHECK(rig.cs.led(BUTTON_STEPS) != kLedOff || rig.cs.led(BUTTON_ROTATION) != kLedOff,
+              "steps %d hits %d: still lit just before %d ms", steps, v, length);
+        for (int k = 0; k < 15; ++k) rig.Update();
         CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
-              "steps %d hits %d: blip over", steps, v);
+              "steps %d hits %d: off just after %d ms", steps, v, length);
+        for (int k = 0; k < 300; ++k) rig.Update();
       }
     }
-    CHECK(changes == steps, "steps %d: %d changes", steps, changes);
+    CHECK(changes == 16, "steps %d: %d changes", steps, changes);
+  }
+}
+
+// While STEPS is held and the steps knob has been turned, the STEPS and ROTATE
+// LEDs show the value, fully lit and for as long as the button is held: STEPS
+// for an odd value, ROTATE for an even one, both at 4, 8 and 12.
+static void TestStepsLeds() {
+  Rig rig;
+  rig.Press(BUTTON_STEPS);
+  rig.Turn(1, 1.0f);     // 16 steps: caught, nothing shown yet
+  for (int i = 0; i < 500; ++i) rig.Update();
+  CHECK(rig.cs.led(BUTTON_STEPS) == kLedGreen && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+        "just the page LED on entering the steps page");
+  int last = rig.V(1, PAGE_STEPS);
+  int changes = 0;
+  for (int i = 4000; i >= 0; --i) {
+    rig.raw[1] = Raw(i / 4000.0f);
+    rig.Update();
+    const int v = rig.V(1, PAGE_STEPS);
+    if (v != last) { ++changes; last = v; }
+    if (changes == 0) continue;
+    const bool both = v == 4 || v == 8 || v == 12;
+    const uint32_t want_steps = (both || (v & 1)) ? kLedGreen : kLedOff;
+    const uint32_t want_rot = (both || !(v & 1)) ? kLedGreen : kLedOff;
+    CHECK(rig.cs.led(BUTTON_STEPS) == want_steps, "steps %d: STEPS LED %06x", v, static_cast<unsigned>(rig.cs.led(BUTTON_STEPS)));
+    CHECK(rig.cs.led(BUTTON_ROTATION) == want_rot, "steps %d: ROTATE LED %06x", v, static_cast<unsigned>(rig.cs.led(BUTTON_ROTATION)));
+  }
+  CHECK(changes == 15, "15 changes from 16 down to 1, got %d", changes);
+  // They stay for as long as the button is held (the value is 1: STEPS only).
+  for (int i = 0; i < 5000; ++i) rig.Update();
+  CHECK(rig.V(1, PAGE_STEPS) == 1 && rig.cs.led(BUTTON_STEPS) == kLedGreen && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+        "still showing the value after a long hold");
+  // Let go: back to normal, nothing lit.
+  rig.Release(BUTTON_STEPS);
+  rig.Update();
+  CHECK(rig.cs.led(BUTTON_STEPS) == kLedOff && rig.cs.led(BUTTON_ROTATION) == kLedOff,
+        "nothing lit after leaving the steps page");
+  // Holding STEPS again shows only the page LED until the knob is turned.
+  rig.Press(BUTTON_STEPS);
+  rig.Update();
+  CHECK(rig.cs.led(BUTTON_ROTATION) == kLedOff, "no value shown on the next visit");
+}
+
+// The middle of the knob (noon) is the middle setting on every page.
+static void TestNoon() {
+  const int pages[] = {PAGE_HITS, PAGE_STEPS, PAGE_ROTATION, PAGE_GATE, PAGE_RANDOM, PAGE_PROBABILITY, PAGE_FILL, PAGE_SWING};
+  const int button[] = {-1, BUTTON_STEPS, BUTTON_ROTATION, BUTTON_GATE, BUTTON_RANDOM, BUTTON_PROBABILITY, BUTTON_I, BUTTON_EXT};
+  const int want[] = {8, 8, 8, 50, 50, 50, 50, 50};
+  for (int k = 0; k < 8; ++k) {
+    Rig rig;
+    if (button[k] >= 0) rig.Press(button[k]);
+    // Approach from both sides: the knob lands on the same value at noon.
+    rig.Turn(0, 0.0f);
+    rig.Turn(0, 1.0f);   // sweep through whatever is stored, so the knob is caught
+    rig.Turn(0, 0.0f);
+    rig.Turn(0, 0.5f);
+    const int from_below = rig.V(0, pages[k]);
+    rig.Turn(0, 1.0f);
+    rig.Turn(0, 0.5f);
+    const int from_above = rig.V(0, pages[k]);
+    CHECK(from_below == want[k], "page %d from below: %d, wanted %d", pages[k], from_below, want[k]);
+    CHECK(from_above == want[k], "page %d from above: %d, wanted %d", pages[k], from_above, want[k]);
   }
 }
 
@@ -787,7 +855,7 @@ static void TestHitsBlipsQuiet() {
   TRng rng(31);
   rig.Turn(0, 0.0f);
   rig.Turn(0, 0.5f);
-  for (int i = 0; i < 300; ++i) rig.Update();
+  for (int i = 0; i < 700; ++i) rig.Update();
   for (int i = 0; i < 20000; ++i) {
     rig.raw[0] = Raw(0.5f + (rng.Float01() - 0.5f) * 0.002f);
     rig.Update();
@@ -898,6 +966,8 @@ int main() {
   TestBootFollowsKnobs();
   TestHitsPickupLed();
   TestHitsBlips();
+  TestStepsLeds();
+  TestNoon();
   TestHitsBlipsQuiet();
   TestRng();
   printf("%d checks, %d failures\n", g_checks, g_failures);

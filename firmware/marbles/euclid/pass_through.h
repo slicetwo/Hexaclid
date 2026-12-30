@@ -30,7 +30,10 @@ const uint32_t kPassAlways = 65536;  // chance scale: 0 = never, 65536 = always
 // staged knob settings would otherwise never be applied.
 inline uint32_t PassChance(EuclidChannel* channel) {
   channel->Refresh();
-  return static_cast<uint32_t>(channel->hits()) * kPassAlways /
+  // More hits than steps (ratchets) is simply "always" for a passed pulse.
+  const int hits = channel->hits() > channel->steps() ? channel->steps()
+                                                       : channel->hits();
+  return static_cast<uint32_t>(hits) * kPassAlways /
          static_cast<uint32_t>(channel->steps());
 }
 
@@ -96,6 +99,52 @@ class PassThrough {
   bool high_[kNumPassChannels];
   uint32_t hold_[kNumPassChannels];
   uint32_t low_run_[kNumPassChannels];
+};
+
+// Where the orange mode (X_MODE_PASS) takes its pulses from.
+//   CLK:A patched:            channels 1-3 pass CLK:A.
+//   CLK:B patched:            channels 4-6 pass CLK:B.
+//   only CLK:A patched:       channels 4-6 pass CLK:A as well.
+//   only CLK:B patched:       channels 1-3 play their patterns (internal clock).
+//   neither patched:          every channel plays its pattern.
+struct PassRoute {
+  bool t_on;       // channels 1-3 pass a pulse input (always CLK:A)
+  bool x_on;       // channels 4-6 pass a pulse input
+  bool x_from_a;   // channels 4-6 take CLK:A (CLK:B is not patched)
+  bool operator==(const PassRoute& o) const {
+    return t_on == o.t_on && x_on == o.x_on && x_from_a == o.x_from_a;
+  }
+  bool operator!=(const PassRoute& o) const { return !(*this == o); }
+};
+
+inline PassRoute RoutePass(bool pass_mode, bool a_patched, bool b_patched) {
+  PassRoute r;
+  r.t_on = pass_mode && a_patched;
+  r.x_on = pass_mode && (a_patched || b_patched);
+  r.x_from_a = !b_patched;
+  return r;
+}
+
+// Six pass-through channels: ONE to THREE (bits 0-2) and FOUR to SIX (bits 3-5).
+class PassRouter {
+ public:
+  void Init() { t_.Init(); x_.Init(); }
+  void CutAll() { t_.CutAll(); x_.CutAll(); }
+
+  // Once per sample. `chance` holds the six channels' chances.
+  uint8_t Process(const PassRoute& route,
+                  bool a_edge, bool a_high, bool b_edge, bool b_high,
+                  const uint32_t* chance, Rng* rng) {
+    const uint8_t t = t_.Process(a_edge, a_high, route.t_on, chance, rng);
+    const uint8_t x = x_.Process(route.x_from_a ? a_edge : b_edge,
+                                 route.x_from_a ? a_high : b_high,
+                                 route.x_on, chance + kNumPassChannels, rng);
+    return static_cast<uint8_t>(t | (x << kNumPassChannels));
+  }
+
+ private:
+  PassThrough t_;
+  PassThrough x_;
 };
 
 }  // namespace euclid

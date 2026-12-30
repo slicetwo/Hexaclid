@@ -336,7 +336,7 @@ static void TestFuzz() {
       const SavedSettings s = Snapshot(rig.cs);
       CHECK(SettingsValid(s), "always valid");
       for (int c = 0; c < kNumChannels; ++c) {
-        CHECK(rig.cs.value(c, PAGE_HITS) <= rig.cs.value(c, PAGE_STEPS), "shown hits never exceed steps");
+        CHECK(rig.cs.value(c, PAGE_HITS) >= 0 && rig.cs.value(c, PAGE_HITS) <= kMaxSteps, "shown hits stay within 0..16");
       }
     }
   }

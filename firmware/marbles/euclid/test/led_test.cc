@@ -266,7 +266,9 @@ static void TestFuzz() {
       const uint32_t c = rig.cs.led(b);
       CHECK((c & ~0xffff00u) == 0 && (c & 0xff) == 0, "colour has only red/green bytes");
       if (b == BUTTON_STEPS || b == BUTTON_ROTATION) {
-        CHECK(c == kLedGreen || c == kLedOff, "green-only LED %d shows %06x", b, c);
+        // Green only; the hits knob blips use three brightness levels.
+        CHECK(c == kLedGreen || c == kLedOff || c == 0x00b000u || c == 0x006000u,
+              "green-only LED %d shows %06x", b, c);
       }
       if (b == BUTTON_EXT) CHECK(c == kLedOff || (c & 0xff00ffu) == 0, "EXT LED %d shows %06x", b, c);
     }

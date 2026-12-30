@@ -12,7 +12,7 @@ ENGINE_FLAGS = -fno-exceptions -fno-rtti
 BUILD = build/euclid_test
 HEADERS = $(wildcard marbles/euclid/*.h)
 
-all: $(BUILD)/euclid_test $(BUILD)/clock_test $(BUILD)/control_test $(BUILD)/shuffle_tap_test $(BUILD)/x_modes_test $(BUILD)/led_test $(BUILD)/fill_test $(BUILD)/probe_test $(BUILD)/settings_test $(BUILD)/reset_test $(BUILD)/swing_test $(BUILD)/noise_test check_no_libm
+all: $(BUILD)/euclid_test $(BUILD)/clock_test $(BUILD)/control_test $(BUILD)/shuffle_tap_test $(BUILD)/x_modes_test $(BUILD)/led_test $(BUILD)/fill_test $(BUILD)/probe_test $(BUILD)/settings_test $(BUILD)/reset_test $(BUILD)/swing_test $(BUILD)/ratchet_test $(BUILD)/pass_router_test $(BUILD)/noise_test check_no_libm
 	./$(BUILD)/euclid_test
 	./$(BUILD)/clock_test
 	./$(BUILD)/control_test
@@ -24,6 +24,8 @@ all: $(BUILD)/euclid_test $(BUILD)/clock_test $(BUILD)/control_test $(BUILD)/shu
 	./$(BUILD)/settings_test
 	./$(BUILD)/reset_test
 	./$(BUILD)/swing_test
+	./$(BUILD)/ratchet_test
+	./$(BUILD)/pass_router_test
 	./$(BUILD)/noise_test
 
 # The module's firmware is linked without the standard math library (its
@@ -113,6 +115,20 @@ $(BUILD)/swing_test.o: marbles/euclid/test/swing_test.cc $(HEADERS)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD)/swing_test: $(BUILD)/euclid_pattern.o $(BUILD)/swing_test.o
+	$(CXX) $^ -o $@
+
+$(BUILD)/ratchet_test.o: marbles/euclid/test/ratchet_test.cc $(HEADERS)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD)/ratchet_test: $(BUILD)/euclid_pattern.o $(BUILD)/ratchet_test.o
+	$(CXX) $^ -o $@
+
+$(BUILD)/pass_router_test.o: marbles/euclid/test/pass_router_test.cc $(HEADERS)
+	mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD)/pass_router_test: $(BUILD)/euclid_pattern.o $(BUILD)/pass_router_test.o
 	$(CXX) $^ -o $@
 
 clean:

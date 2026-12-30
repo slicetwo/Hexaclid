@@ -247,9 +247,9 @@ static void TestKnobsUnaffected() {
         CHECK(a.cs.value(c, p) == b.cs.value(c, p), "stored value differs (channel %d page %d)", c, p);
       CHECK(a.cs.locked(c) == b.cs.locked(c), "pickup state differs");
       a.ch[c].Refresh();
-      const int expected = Clamp(Clamp(b.cs.value(c, PAGE_HITS) + a.cs.fill_offset(c), 0, kMaxSteps), 0, a.ch[c].steps());
+      const int expected = Clamp(b.cs.value(c, PAGE_HITS) + a.cs.fill_offset(c), 0, kMaxSteps);
       CHECK(a.ch[c].hits() == expected, "hits %d, wanted %d", a.ch[c].hits(), expected);
-      CHECK(a.ch[c].hits() >= 0 && a.ch[c].hits() <= a.ch[c].steps(), "hits within steps");
+      CHECK(a.ch[c].hits() >= 0 && a.ch[c].hits() <= kMaxSteps, "hits within 0..16");
     }
     for (int bt = 0; bt < kNumButtons; ++bt)
       CHECK(a.cs.led(bt) == b.cs.led(bt), "LEDs unaffected by the fill");
